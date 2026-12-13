@@ -543,6 +543,20 @@
       }
 
       /* big timer, sized like the Clock app's stopwatch */
+      /* the status bar is see-through, so cover it or scrolled text runs under the clock */
+      body::before {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: env(safe-area-inset-top, 0px);
+        background: var(--bg);
+        z-index: 3;
+      }
+      .sheet-btns button:focus {
+        outline: none;
+      }
       #timer.big {
         position: fixed;
         inset: 0;
@@ -2058,6 +2072,20 @@
                 .map((p) => ({ ...p, value: p.top.w }));
             }
 
+            function pastList(finished) {
+              return `<p class="label">${L("past")}</p>
+          <div class="list">
+            ${finished
+              .slice(-20)
+              .reverse()
+              .map(
+                (s) =>
+                  `<button class="chev" data-act="open-history" data-id="${s.id}"><span class="grow">${esc(s.name)}</span><span class="sub">${shortDate(s.date)}</span></button>`,
+              )
+              .join("")}
+          </div>`;
+            }
+
             function renderProgress() {
               const finished = S.sessions.filter((s) => s.finished);
               const names = [
@@ -2082,7 +2110,9 @@
           </div>`
                 : "";
               if (!names.length) {
-                app.innerHTML = `<h1>${L("progress")}</h1>${counts}<p class="lines">${L("progressEmpty")}</p>`;
+                app.innerHTML = `<h1>${L("progress")}</h1>${counts}${
+                  finished.length ? pastList(finished) : `<p class="lines">${L("progressEmpty")}</p>`
+                }`;
                 return;
               }
               const recent = finished
@@ -2104,17 +2134,7 @@
           <p class="headline">${kg(latest.top.w)} kg × ${latest.top.r}</p>
           <p class="meta">${pts.length > 1 ? L("bestWeek", sign + kg(Math.abs(diff)), shortDate(pts[0].week)) : L("bestOne")}</p>
           <div class="chart" id="chart"></div>
-          <p class="label">${L("past")}</p>
-          <div class="list">
-            ${finished
-              .slice(-20)
-              .reverse()
-              .map(
-                (s) =>
-                  `<button class="chev" data-act="open-history" data-id="${s.id}"><span class="grow">${esc(s.name)}</span><span class="sub">${shortDate(s.date)}</span></button>`,
-              )
-              .join("")}
-          </div>`;
+          ${pastList(finished)}`;
               drawChart(document.getElementById("chart"), pts);
             }
 
