@@ -2778,7 +2778,30 @@
             setInterval(tick, 250);
             navigator.storage?.persist?.().catch(() => {});
             if ("serviceWorker" in navigator && location.protocol === "https:") {
-              navigator.serviceWorker.register("sw.js").catch(() => {});
+              // A new version takes over as soon as it is found; reload into it. Everything is
+              // saved in localStorage, so a reload loses nothing, even mid-workout.
+              const hadController = !!navigator.serviceWorker.controller;
+              const reloadSoon = () => {
+                // not while someone is typing a weight
+                if (document.activeElement?.tagName === "INPUT") {
+                  document.addEventListener("focusout", () => setTimeout(reloadSoon, 300), { once: true });
+                  return;
+                }
+                location.reload();
+              };
+              navigator.serviceWorker.addEventListener("controllerchange", () => {
+                if (hadController) reloadSoon();
+              });
+              navigator.serviceWorker
+                .register("sw.js")
+                .then((reg) => {
+                  const check = () => reg.update().catch(() => {});
+                  document.addEventListener("visibilitychange", () => {
+                    if (document.visibilityState === "visible") check();
+                  });
+                  setInterval(check, 60000);
+                })
+                .catch(() => {});
             }
     </script>
   </body>
