@@ -41,6 +41,9 @@
       }
       html {
         -webkit-text-size-adjust: 100%;
+        /* iOS Home Screen apps with a see-through status bar make 100% short by the
+           status bar's height, which left a black strip under the tab bar */
+        min-height: calc(100% + env(safe-area-inset-top, 0px));
       }
       /* the page itself never scrolls, so the tab bar can't be dragged or bounced; #app scrolls instead */
       html,
@@ -615,6 +618,8 @@
         grid-template-columns: repeat(4, 1fr);
         background: #0c0c0d;
         border-top: 0.5px solid var(--line);
+        /* paints anything below the bar the bar's colour, whatever iOS reports as the bottom */
+        box-shadow: 0 60px 0 #0c0c0d;
         z-index: 2;
       }
       #tabs[hidden] {
