@@ -862,7 +862,6 @@
               );
             }
 
-            // Fixed ids so a plan shared between phones lines up with its history.
             // Example plan exercise names. English shows them; Polish leaves them empty
             // for each person to type in their own words.
             const SAMPLE_NAMES = {
@@ -871,7 +870,25 @@
               push: ["Incline press", "Lateral raise", "Pushdown"],
               pull: ["Trap row", "Lat row", "Preacher curl"],
               legs: ["Calf raise", "Leg curl", "Leg extension", "Adductor machine", "Ab machine"],
+              fb: ["Leg press", "Leg curl", "Shoulder press", "Chest fly", "Row", "Pushdown", "Preacher curl"],
             };
+
+            // Fixed ids so a plan shared between phones lines up with its history.
+            function sampleWorkout(id, name) {
+              return {
+                id,
+                name,
+                exercises: SAMPLE_NAMES[id].map((n, i) => ({
+                  id: id + "-" + i,
+                  name: lang === "pl" ? "" : n,
+                  sets: 2,
+                  repMin: 4,
+                  repMax: 8,
+                  rest: 120,
+                  warmup: true,
+                })),
+              };
+            }
 
             // The example plan may have been set up in the other language, so names follow
             // the language: untouched example slots get the English name in English and go
@@ -898,26 +915,14 @@
             }
 
             function samplePlan() {
-              const pl = lang === "pl";
-              const w = (id, name, list) => ({
-                id,
-                name,
-                exercises: list.map((n, i) => ({
-                  id: id + "-" + i,
-                  name: pl ? "" : n,
-                  sets: 2,
-                  repMin: 4,
-                  repMax: 8,
-                  rest: 120,
-                  warmup: true,
-                })),
-              });
               const workouts = [
-                w("upper", "Upper", SAMPLE_NAMES.upper),
-                w("lower", "Lower", SAMPLE_NAMES.lower),
-                w("push", "Push", SAMPLE_NAMES.push),
-                w("pull", "Pull", SAMPLE_NAMES.pull),
-                w("legs", "Legs", SAMPLE_NAMES.legs),
+                sampleWorkout("upper", "Upper"),
+                sampleWorkout("lower", "Lower"),
+                sampleWorkout("push", "Push"),
+                sampleWorkout("pull", "Pull"),
+                sampleWorkout("legs", "Legs"),
+                // not in either split, just there to pick when building a plan
+                sampleWorkout("fb", "FB"),
               ];
               const splits = [
                 { id: "ulppl", name: "UL/PPL", days: ["upper", "lower", null, "push", "pull", "legs", null] },
@@ -928,6 +933,7 @@
                 splits,
                 activeSplit: "ulppl",
                 pos: 0,
+                fbAdded: true,
                 cardio: {
                   pre: { on: true, min: 10, speed: 5.5, incline: 5.5 },
                   post: { on: true, min: 30, speed: 5.5, incline: 5.5 },
@@ -2760,6 +2766,11 @@
             if (S) {
               S = fresh(S);
               if (S.active && !activeSession()) S.active = null;
+              // FB came later: add it once to phones set up before, and never again if deleted
+              if (!S.fbAdded) {
+                if (!S.workouts.some((w) => w.id === "fb")) S.workouts.push(sampleWorkout("fb", "FB"));
+                S.fbAdded = true;
+              }
               matchSampleNames();
             }
             render();
