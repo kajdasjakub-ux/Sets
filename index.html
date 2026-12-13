@@ -124,6 +124,21 @@
         color: var(--muted);
         font-size: 16px;
       }
+      .counts {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        margin: 4px 0 24px;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .count {
+        display: block;
+        color: var(--text);
+        font-size: 48px;
+        font-weight: 300;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+      }
       .date {
         color: var(--muted);
         font-size: 16px;
@@ -1095,6 +1110,7 @@
                 moveUp: "Move up",
                 progress: "Progress",
                 progressEmpty: "Finish a workout and your progress shows up here.",
+                thisMonth: "this month",
                 bestWeek: "Best set this week. {0} kg since {1}.",
                 bestOne: "Best set. Do it again next week and a line appears.",
                 past: "Past workouts",
@@ -1227,6 +1243,7 @@
                 moveUp: "Przesuń wyżej",
                 progress: "Postępy",
                 progressEmpty: "Skończ pierwszy trening, a tu zobaczysz postępy.",
+                thisMonth: "w tym miesiącu",
                 bestWeek: "Najlepsza seria w tym tygodniu. {0} kg od {1}.",
                 bestOne:
                   "Najlepsza seria. Zrób to ćwiczenie w przyszłym tygodniu, a pojawi się wykres.",
@@ -1319,6 +1336,17 @@
               if (last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14))
                 return `${n} serie`;
               return `${n} serii`;
+            }
+
+            // Only the word: the number is shown big above it.
+            function workoutsWord(n) {
+              if (lang === "en") return n === 1 ? "workout" : "workouts";
+              const last = n % 10,
+                lastTwo = n % 100;
+              if (n === 1) return "trening";
+              if (last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14))
+                return "treningi";
+              return "treningów";
             }
 
             const locale = () => (lang === "pl" ? "pl-PL" : "en-GB");
@@ -2036,8 +2064,19 @@
                   ),
                 ),
               ].sort((a, b) => a.localeCompare(b, locale()));
+              const now = new Date();
+              const month = finished.filter((s) => {
+                const d = new Date(s.date);
+                return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+              }).length;
+              const counts = finished.length
+                ? `<div class="counts">
+            <p><span class="count">${finished.length}</span>${workoutsWord(finished.length)}</p>
+            <p><span class="count">${month}</span>${L("thisMonth")}</p>
+          </div>`
+                : "";
               if (!names.length) {
-                app.innerHTML = `<h1>${L("progress")}</h1><p class="lines">${L("progressEmpty")}</p>`;
+                app.innerHTML = `<h1>${L("progress")}</h1>${counts}<p class="lines">${L("progressEmpty")}</p>`;
                 return;
               }
               const recent = finished
@@ -2054,7 +2093,7 @@
               const diff = latest.value - pts[0].value;
               const sign = diff > 0 ? "+" : diff < 0 ? "−" : "±";
 
-              app.innerHTML = `<h1>${L("progress")}</h1>
+              app.innerHTML = `<h1>${L("progress")}</h1>${counts}
           <select class="picker" data-f="progress-ex" aria-label="${L("exercise")}">${names.map((n) => `<option ${n === name ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
           <p class="headline">${kg(latest.top.w)} kg × ${latest.top.r}</p>
           <p class="meta">${pts.length > 1 ? L("bestWeek", sign + kg(Math.abs(diff)), shortDate(pts[0].week)) : L("bestOne")}</p>
