@@ -4,13 +4,11 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <!-- an opaque status bar: with black-translucent iOS made the page short by the
-         status bar's height, which lifted the tab bar off the bottom edge -->
-    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Sets" />
     <title>Sets</title>
     <meta
@@ -40,6 +38,16 @@
       }
       html {
         -webkit-text-size-adjust: 100%;
+        /* stops double-tap zoom */
+        touch-action: manipulation;
+      }
+      /* iOS 26+ Home Screen apps start one status bar short of the screen while the page
+         is shorter than the screen (WebKit bug 301108), which lifted the tab bar off the
+         bottom edge. A page at least screen-tall gets the full screen. */
+      @media (display-mode: standalone) {
+        html {
+          min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
+        }
       }
       /* the page itself never scrolls, so the tab bar can't be dragged or bounced; #app scrolls instead */
       html,
@@ -2812,6 +2820,9 @@
             });
 
             // ---------- boot ----------
+
+            // no pinch zoom: iOS can ignore user-scalable=no
+            document.addEventListener("gesturestart", (ev) => ev.preventDefault());
 
             S = load();
             if (S) {
