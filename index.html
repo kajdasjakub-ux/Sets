@@ -41,9 +41,6 @@
       }
       html {
         -webkit-text-size-adjust: 100%;
-        /* iOS Home Screen apps with a see-through status bar make 100% short by the
-           status bar's height, which left a black strip under the tab bar */
-        min-height: calc(100% + env(safe-area-inset-top, 0px));
       }
       /* the page itself never scrolls, so the tab bar can't be dragged or bounced; #app scrolls instead */
       html,
@@ -99,7 +96,7 @@
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
         overscroll-behavior: contain;
-        padding: calc(env(safe-area-inset-top, 0px) + 16px)
+        padding: calc(env(safe-area-inset-top, 0px) + 24px)
           max(20px, calc(50% - 260px)) 120px;
       }
       body.working #app,
