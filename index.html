@@ -275,6 +275,15 @@
         flex: 1;
         padding: 4px 0;
       }
+      .h2-input {
+        font-size: 23px;
+        font-weight: 700;
+        width: 100%;
+        padding: 0;
+      }
+      .faint {
+        color: var(--faint);
+      }
       .big-input {
         font-size: 40px;
         font-weight: 700;
@@ -1040,7 +1049,6 @@
                 delete: "Delete",
                 workoutName: "Workout name",
                 exSub: "{0} · {1}–{2} reps · rest {3}",
-                noName: "No name",
                 addExercise: "Add exercise",
                 deleteWorkout: "Delete workout",
                 exName: "Exercise name",
@@ -1173,7 +1181,6 @@
                 delete: "Usuń",
                 workoutName: "Nazwa treningu",
                 exSub: "{0} · {1}–{2} powt. · przerwa {3}",
-                noName: "Bez nazwy",
                 addExercise: "Dodaj ćwiczenie",
                 deleteWorkout: "Usuń trening",
                 exName: "Nazwa ćwiczenia",
@@ -1719,7 +1726,7 @@
               const w = id && workoutById(id);
               if (w) {
                 app.innerHTML = `${today}<h1>${esc(w.name)}</h1>
-            <p class="lines">${w.exercises.map((e) => esc(e.name) || L("noName")).join("<br>") || L("noExercises")}</p>
+            <p class="lines">${w.exercises.length ? w.exercises.filter((e) => e.name).map((e) => esc(e.name)).join("<br>") : L("noExercises")}</p>
             <button class="primary" data-act="start" data-id="${w.id}">${L("start")}</button>
             <p class="center"><button class="link quiet" data-act="pick">${L("different")}</button></p>`;
               } else {
@@ -1754,7 +1761,7 @@
                   ? L("lastTime", e.last.map((x) => `${kg(x.w)} × ${x.r}`).join(", "))
                   : L("firstTime");
                 html += `<section class="ex">
-            <h2>${esc(e.name) || L("noName")}</h2>
+            ${e.name ? `<h2>${esc(e.name)}</h2>` : `<input class="h2-input" data-f="sx-name" data-i="${i}" placeholder="${L("exName")}" list="exercise-names" autocapitalize="sentences">`}
             <p class="meta">${L("repRange", e.repMin, e.repMax)} · ${last}</p>
             <div class="sets">`;
                 if (e.warmup) {
@@ -1795,7 +1802,7 @@
               s.ex.forEach((e) => {
                 const done = e.sets.filter((x) => x.done);
                 if (done.length)
-                  html += `<h2 class="hist">${esc(e.name) || L("noName")}</h2><p class="lines">${done.map((x) => `${kg(x.w)} kg × ${x.r}`).join("<br>")}</p>`;
+                  html += `${e.name ? `<h2 class="hist">${esc(e.name)}</h2>` : ""}<p class="lines">${done.map((x) => `${kg(x.w)} kg × ${x.r}`).join("<br>")}</p>`;
               });
               html += `<p class="center"><button class="link quiet" data-act="delete-history" data-id="${s.id}">${L("deleteSession")}</button></p>`;
               app.innerHTML = html;
@@ -1910,7 +1917,7 @@
             ${w.exercises
               .map(
                 (e, i) => `<button class="chev" data-act="edit-ex" data-i="${i}">
-              <span class="grow">${esc(e.name) || `<span class="meta">${L("noName")}</span>`}<div class="sub">${L("exSub", setsWord(e.sets), e.repMin, e.repMax, clock(e.rest))}</div></span></button>`,
+              <span class="grow">${esc(e.name) || `<span class="faint">${L("exName")}</span>`}<div class="sub">${L("exSub", setsWord(e.sets), e.repMin, e.repMax, clock(e.rest))}</div></span></button>`,
               )
               .join("")}
             <button data-act="ex-add"><span class="link">${L("addExercise")}</span></button>
@@ -2179,9 +2186,14 @@
             function importFile() {
               const input = document.createElement("input");
               input.type = "file";
-              input.accept = ".json,application/json";
+              // iOS greys out .json files for some accept values, and may never fire
+              // change on an input that is not in the page.
+              input.style.cssText = "position:fixed;left:-100px;opacity:0;width:1px;height:1px";
+              document.body.append(input);
+              input.oncancel = () => input.remove();
               input.onchange = async () => {
                 const file = input.files[0];
+                input.remove();
                 if (!file) return;
                 let data;
                 try {
@@ -2606,6 +2618,17 @@
                       span.textContent = `${w != null ? kg(w) : "–"} kg × ${wu.reps}`;
                   });
                 }
+                return;
+              }
+              if (f === "sx-name") {
+                const s = activeSession();
+                const name = el.value.trim();
+                s.ex[i].name = name;
+                // also name it in the plan, so next time it is already there
+                const pe = workoutById(s.workoutId)?.exercises[i];
+                if (pe && !pe.name) pe.name = name;
+                save();
+                refreshNameList();
                 return;
               }
               if (f === "progress-ex") {
