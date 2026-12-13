@@ -501,7 +501,7 @@
         flex: 1;
         min-width: 0;
         display: flex;
-        align-items: baseline;
+        align-items: center;
         gap: 10px;
         text-align: left;
       }
@@ -513,6 +513,7 @@
       #timer .open .cap {
         color: var(--muted);
         font-size: 15px;
+        line-height: 1.25;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -1358,6 +1359,16 @@
               return `${n} serii`;
             }
 
+            function exercisesWord(n) {
+              if (lang === "en") return n === 1 ? "1 exercise" : `${n} exercises`;
+              const last = n % 10,
+                lastTwo = n % 100;
+              if (n === 1) return "1 ćwiczenie";
+              if (last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14))
+                return `${n} ćwiczenia`;
+              return `${n} ćwiczeń`;
+            }
+
             // Only the word: the number is shown big above it.
             function workoutsWord(n) {
               if (lang === "en") return n === 1 ? "workout" : "workouts";
@@ -1580,7 +1591,7 @@
             </div>`;
               } else {
                 timerEl.innerHTML = `
-            <button class="open" data-act="timer-open"><span class="time-s">${clock(timeLeft())}</span><span class="cap">${esc([caption, t.sub].filter(Boolean).join(" · "))}</span></button>
+            <button class="open" data-act="timer-open"><span class="time-s">${clock(timeLeft())}</span><span class="cap">${[caption, t.sub].filter(Boolean).map(esc).join("<br>")}</span></button>
             <button class="play" data-act="${playAct}" aria-label="${running ? L("pause") : L("startBtn")}">${running ? "❚❚" : "▶"}</button>
             <button class="x" data-act="timer-close" aria-label="${L("done")}">×</button>`;
               }
@@ -1810,7 +1821,7 @@
               const w = id && workoutById(id);
               if (w) {
                 app.innerHTML = `${today}<h1>${esc(w.name)}</h1>
-            <p class="lines">${w.exercises.length ? w.exercises.filter((e) => e.name).map((e) => esc(e.name)).join("<br>") : L("noExercises")}</p>
+            <p class="lines">${!w.exercises.length ? L("noExercises") : w.exercises.some((e) => e.name) ? w.exercises.filter((e) => e.name).map((e) => esc(e.name)).join("<br>") : exercisesWord(w.exercises.length)}</p>
             <button class="primary" data-act="start" data-id="${w.id}">${L("start")}</button>
             <p class="center"><button class="link quiet" data-act="pick">${L("different")}</button></p>`;
               } else {
@@ -2339,6 +2350,19 @@
 
             // ---------- events ----------
 
+            // First time on an exercise: later sets follow set 1's weight until changed by hand.
+            function fillDown(e) {
+              const filled = [];
+              e.sets.forEach((x, k) => {
+                if (k && (x.w == null || x.auto) && !x.done && e.sets[0].w != null) {
+                  x.w = e.sets[0].w;
+                  x.auto = true;
+                  filled.push(k);
+                }
+              });
+              return filled;
+            }
+
             function sessionSet(el) {
               const e = activeSession().ex[+el.dataset.i];
               return { e, x: e.sets[+el.dataset.k], k: +el.dataset.k };
@@ -2403,14 +2427,18 @@
               discard: discardWorkout,
 
               "w-"(el) {
-                const { x } = sessionSet(el);
+                const { e, x, k } = sessionSet(el);
                 x.w = Math.max(0, (x.w ?? 0) - KG_STEP);
+                if (k === 0) fillDown(e);
+                else x.auto = false;
                 save();
                 render();
               },
               "w+"(el) {
-                const { x } = sessionSet(el);
+                const { e, x, k } = sessionSet(el);
                 x.w = (x.w ?? 0) + KG_STEP;
+                if (k === 0) fillDown(e);
+                else x.auto = false;
                 save();
                 render();
               },
@@ -2704,14 +2732,20 @@
               }
 
               if (f === "w" || f === "r") {
-                const { x } = sessionSet(el);
+                const { x, k } = sessionSet(el);
                 const v = num(el.value);
                 x[f] = v == null ? null : f === "r" ? Math.round(v) : v;
+                if (f === "w" && k) x.auto = false;
                 el.value = f === "w" ? kg(x[f]) : (x[f] ?? "");
                 save();
                 // re-rendering here would steal focus from the field the user tapped next
                 if (f === "w" && +el.dataset.k === 0) {
                   const e = activeSession().ex[i];
+                  fillDown(e).forEach((k) => {
+                    const input = app.querySelector(`[data-f="w"][data-i="${i}"][data-k="${k}"]`);
+                    if (input) input.value = kg(e.sets[k].w);
+                  });
+                  save();
                   WARMUP.forEach((wu, k) => {
                     const span = app.querySelector(`[data-wv="${i}-${k}"]`);
                     const w = warmWeight(e, k);
