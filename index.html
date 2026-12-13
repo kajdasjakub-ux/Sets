@@ -846,8 +846,41 @@
             }
 
             // Fixed ids so a plan shared between phones lines up with its history.
+            // Example plan exercise names. English shows them; Polish leaves them empty
+            // for each person to type in their own words.
+            const SAMPLE_NAMES = {
+              upper: ["Shoulder press", "Chest fly", "Row", "Pushdown", "Preacher curl"],
+              lower: ["Calf raise", "Leg press", "Leg curl", "Ab machine", "Adductor machine"],
+              push: ["Incline press", "Lateral raise", "Pushdown"],
+              pull: ["Trap row", "Lat row", "Preacher curl"],
+              legs: ["Calf raise", "Leg curl", "Leg extension", "Adductor machine", "Ab machine"],
+            };
+
+            // The example plan may have been set up in the other language, so names follow
+            // the language: untouched example slots get the English name in English and go
+            // empty in Polish. Names someone typed are left alone.
+            function matchSampleNames() {
+              if (!S) return;
+              const en = lang !== "pl";
+              S.workouts.forEach((w) =>
+                w.exercises.forEach((e, i) => {
+                  const n = SAMPLE_NAMES[w.id]?.[i];
+                  if (!n || e.id !== w.id + "-" + i) return;
+                  if (en && !e.name.trim()) e.name = n;
+                  if (!en && e.name === n) e.name = "";
+                }),
+              );
+              if (en)
+                S.sessions.forEach((s) =>
+                  s.ex.forEach((e, i) => {
+                    const n = SAMPLE_NAMES[s.workoutId]?.[i];
+                    if (n && !e.name.trim()) e.name = n;
+                  }),
+                );
+              save();
+            }
+
             function samplePlan() {
-              // In Polish the exercise names start empty, for each person to type in their own words.
               const pl = lang === "pl";
               const w = (id, name, list) => ({
                 id,
@@ -863,11 +896,11 @@
                 })),
               });
               const workouts = [
-                w("upper", "Upper", ["Shoulder press", "Chest fly", "Row", "Pushdown", "Preacher curl"]),
-                w("lower", "Lower", ["Calf raise", "Leg press", "Leg curl", "Ab machine", "Adductor machine"]),
-                w("push", "Push", ["Incline press", "Lateral raise", "Pushdown"]),
-                w("pull", "Pull", ["Trap row", "Lat row", "Preacher curl"]),
-                w("legs", "Legs", ["Calf raise", "Leg curl", "Leg extension", "Adductor machine", "Ab machine"]),
+                w("upper", "Upper", SAMPLE_NAMES.upper),
+                w("lower", "Lower", SAMPLE_NAMES.lower),
+                w("push", "Push", SAMPLE_NAMES.push),
+                w("pull", "Pull", SAMPLE_NAMES.pull),
+                w("legs", "Legs", SAMPLE_NAMES.legs),
               ];
               const splits = [
                 { id: "ulppl", name: "UL/PPL", days: ["upper", "lower", null, "push", "pull", "legs", null] },
@@ -1294,6 +1327,7 @@
                 localStorage.setItem("sets.lang", next);
               } catch {}
               document.documentElement.lang = next;
+              matchSampleNames();
               render();
             }
 
@@ -2685,6 +2719,7 @@
             if (S) {
               S = fresh(S);
               if (S.active && !activeSession()) S.active = null;
+              matchSampleNames();
             }
             render();
             if (S?.active) keepAwake();
