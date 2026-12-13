@@ -9,6 +9,9 @@
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <script>
+      if (navigator.standalone) document.documentElement.classList.add("standalone");
+    </script>
     <meta name="apple-mobile-web-app-title" content="Sets" />
     <title>Sets</title>
     <meta
@@ -48,6 +51,10 @@
         html {
           min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
         }
+      }
+      /* same, for iOS versions that don't report display-mode without a manifest */
+      html.standalone {
+        min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
       }
       /* the page itself never scrolls, so the tab bar can't be dragged or bounced; #app scrolls instead */
       html,
@@ -145,6 +152,11 @@
         font-weight: 300;
         line-height: 1.1;
         font-variant-numeric: tabular-nums;
+      }
+      .version {
+        color: var(--faint);
+        font-size: 13px;
+        margin-top: 24px;
       }
       .date {
         color: var(--muted);
@@ -2231,6 +2243,9 @@
 
             // ---------- settings & data ----------
 
+            // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
+            const VERSION = 18;
+
             function renderSettings() {
               const row = (k) =>
                 `<div><span class="grow">${L(k)}</span><button class="toggle ${S.settings[k] ? "on" : ""}" data-act="setting" data-k="${k}" aria-label="${L(k)}"></button></div>`;
@@ -2257,7 +2272,8 @@
             <button class="chev" data-act="import"><span class="grow">${L("open")}</span></button>
           </div>
           <p class="note">${L(memoryOnly ? "cantSave" : "onlyHere")}</p>
-          <p class="center"><button class="link quiet" data-act="erase">${L("deleteAll")}</button></p>`;
+          <p class="center"><button class="link quiet" data-act="erase">${L("deleteAll")}</button></p>
+          <p class="center version">${VERSION}</p>`;
             }
 
             function download(name, text, type) {
