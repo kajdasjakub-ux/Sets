@@ -1,4 +1,4 @@
-const CACHE = 'sets-v4';
+const CACHE = 'sets-v5';
 const FILES = ['./', 'index.html', 'icon.png'];
 
 self.addEventListener('install', (ev) => {
