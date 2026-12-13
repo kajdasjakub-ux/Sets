@@ -8,10 +8,9 @@
     />
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta
-      name="apple-mobile-web-app-status-bar-style"
-      content="black-translucent"
-    />
+    <!-- an opaque status bar: with black-translucent iOS made the page short by the
+         status bar's height, which lifted the tab bar off the bottom edge -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Sets" />
     <title>Sets</title>
     <meta
@@ -645,8 +644,6 @@
         grid-template-columns: repeat(4, 1fr);
         background: #0c0c0d;
         border-top: 0.5px solid var(--line);
-        /* paints anything below the bar the bar's colour, whatever iOS reports as the bottom */
-        box-shadow: 0 60px 0 #0c0c0d;
         z-index: 2;
       }
       #tabs[hidden] {
