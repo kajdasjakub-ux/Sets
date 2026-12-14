@@ -1234,8 +1234,7 @@
               );
             }
 
-            // Example plan exercise names. English shows them; Polish leaves them empty
-            // for each person to type in their own words.
+            // Example plan exercise names, in English; SAMPLE_PL gives the Polish ones.
             const SAMPLE_NAMES = {
               upper: ["Shoulder press", "Chest fly", "Row", "Pushdown", "Preacher curl"],
               lower: ["Calf raise", "Leg press", "Leg curl", "Ab machine", "Adductor machine"],
@@ -1243,6 +1242,28 @@
               pull: ["Trap row", "Lat row", "Preacher curl"],
               legs: ["Calf raise", "Leg curl", "Leg extension", "Adductor machine", "Ab machine"],
               fb: ["Leg press", "Leg curl", "Shoulder press", "Chest fly", "Row", "Pushdown", "Preacher curl"],
+            };
+            const SAMPLE_PL = {
+              "Shoulder press": "Wyciskanie nad głowę",
+              "Chest fly": "Rozpiętki",
+              Row: "Wiosłowanie",
+              Pushdown: "Prostowanie ramion na wyciągu",
+              "Preacher curl": "Uginanie ramion na modlitewniku",
+              "Calf raise": "Wspięcia na palce",
+              "Leg press": "Wypychanie nóg na suwnicy",
+              "Leg curl": "Uginanie nóg na maszynie",
+              "Ab machine": "Brzuszki na maszynie",
+              "Adductor machine": "Przywodzenie nóg na maszynie",
+              "Incline press": "Wyciskanie na ławce skośnej",
+              "Lateral raise": "Wznosy bokiem",
+              "Trap row": "Wiosłowanie na kaptury",
+              "Lat row": "Wiosłowanie na najszersze",
+              "Leg extension": "Prostowanie nóg na maszynie",
+            };
+            // [English, Polish] name of example slot i of a workout
+            const sampleName = (id, i) => {
+              const n = SAMPLE_NAMES[id]?.[i];
+              return n ? [n, SAMPLE_PL[n]] : null;
             };
 
             // Fixed ids so a plan shared between phones lines up with its history.
@@ -1252,7 +1273,7 @@
                 name,
                 exercises: SAMPLE_NAMES[id].map((n, i) => ({
                   id: id + "-" + i,
-                  name: lang === "pl" ? "" : n,
+                  name: lang === "pl" ? SAMPLE_PL[n] : n,
                   sets: 2,
                   repMin: 4,
                   repMax: 8,
@@ -1262,28 +1283,23 @@
               };
             }
 
-            // The example plan may have been set up in the other language, so names follow
-            // the language: untouched example slots get the English name in English and go
-            // empty in Polish. Names someone typed are left alone.
+            // The example plan may have been set up in the other language, so its names follow
+            // the language: an empty or untouched example slot gets the name in the language
+            // in use, and so do past workouts, so Progress keeps one line per exercise.
+            // Names someone typed are left alone.
             function matchSampleNames() {
               if (!S) return;
               relabel();
-              const en = lang !== "pl";
+              const k = lang === "pl" ? 1 : 0;
+              const fix = (e, pair) => {
+                if (pair && (!e.name.trim() || pair.includes(e.name))) e.name = pair[k];
+              };
               S.workouts.forEach((w) =>
                 w.exercises.forEach((e, i) => {
-                  const n = SAMPLE_NAMES[w.id]?.[i];
-                  if (!n || e.id !== w.id + "-" + i) return;
-                  if (en && !e.name.trim()) e.name = n;
-                  if (!en && e.name === n) e.name = "";
+                  if (e.id === w.id + "-" + i) fix(e, sampleName(w.id, i));
                 }),
               );
-              if (en)
-                S.sessions.forEach((s) =>
-                  s.ex.forEach((e, i) => {
-                    const n = SAMPLE_NAMES[s.workoutId]?.[i];
-                    if (n && !e.name.trim()) e.name = n;
-                  }),
-                );
+              S.sessions.forEach((s) => s.ex.forEach((e, i) => fix(e, sampleName(s.workoutId, i))));
               save();
             }
 
@@ -2951,7 +2967,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js, so each release replaces the cached copy.
-            const VERSION = 34;
+            const VERSION = 35;
             // The name people see in Settings.
             const RELEASE = "1.0";
 
