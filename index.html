@@ -1592,6 +1592,7 @@
                 weekOf: "Week of {0}",
                 total: "Total",
                 totalMeta: "Stronger than when you started, averaged over {0}.",
+                totalFlat: "Change since you started, averaged over {0}.",
                 totalOne: "Your starting point. Train next week and you'll see the change.",
                 byExercise: "By exercise",
                 exercise: "Exercise",
@@ -1742,6 +1743,7 @@
                 weekOf: "Tydzień od {0}",
                 total: "Łącznie",
                 totalMeta: "Tyle siły więcej niż na początku, średnio z {0}.",
+                totalFlat: "Zmiana od początku, średnio z {0}.",
                 totalOne: "To twój punkt startu. Zrób trening w przyszłym tygodniu, a zobaczysz zmianę.",
                 byExercise: "Według ćwiczeń",
                 exercise: "Ćwiczenie",
@@ -2674,20 +2676,24 @@
               }
               // Total comes first and is the default; a single exercise is picked from the list
               if (!names.includes(nav.exercise)) {
-                const pts = totalSeries(names);
+                // only exercises done in two different weeks have a change to average;
+                // one first try would only pull the Total towards 0%
                 const each = names
                   .map((n) => {
                     const x = weeklySeries(n);
-                    return { n, v: pctOf(x, x.at(-1)) };
+                    return { n, v: x.length > 1 ? pctOf(x, x.at(-1)) : null };
                   })
-                  .sort((a, b) => b.v - a.v);
+                  .sort((a, b) => (b.v ?? -Infinity) - (a.v ?? -Infinity));
+                const counted = each.filter((x) => x.v != null).map((x) => x.n);
+                const pts = totalSeries(counted.length ? counted : names);
+                const change = pts.at(-1).value;
                 app.innerHTML = `<h1>${L("progress")}</h1>${counts}
           <select class="picker" data-f="progress-ex" aria-label="${L("exercise")}"><option value="" selected>${L("total")}</option>${names.map((n) => `<option>${esc(n)}</option>`).join("")}</select>
-          <p class="headline">${pct(pts.at(-1).value)}</p>
-          <p class="meta">${pts.length > 1 ? L("totalMeta", exercisesOf(names.length)) : L("totalOne")}</p>
+          <p class="headline">${pct(change)}</p>
+          <p class="meta">${!counted.length ? L("totalOne") : L(Math.round(change) > 0 ? "totalMeta" : "totalFlat", exercisesOf(counted.length))}</p>
           <div class="chart" id="chart"></div>
           <p class="label">${L("byExercise")}</p>
-          <div class="list">${each.map((x) => `<button class="chev" data-act="progress-pick" data-name="${esc(x.n)}"><span class="grow">${esc(x.n)}</span><span class="sub">${pct(x.v)}</span></button>`).join("")}</div>
+          <div class="list">${each.map((x) => `<button class="chev" data-act="progress-pick" data-name="${esc(x.n)}"><span class="grow">${esc(x.n)}</span><span class="sub">${x.v == null ? "–" : pct(x.v)}</span></button>`).join("")}</div>
           ${pastList(finished)}`;
                 drawChart(document.getElementById("chart"), pts, true);
                 return;
@@ -2790,7 +2796,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 32;
+            const VERSION = 33;
 
             function renderSettings() {
               const row = (k) =>
