@@ -828,9 +828,24 @@
         flex-direction: column;
         min-height: 100%;
       }
+      /* the list sits midway between the title and the buttons */
+      .today > .list,
+      .today > .lines {
+        margin: auto 0;
+      }
+      .today > .date,
+      .today > h1,
+      .today > .lines {
+        text-align: center;
+      }
+      .today > h1 {
+        margin-bottom: 24px;
+      }
       .today .actions {
-        margin-top: auto;
         padding-top: 24px;
+      }
+      .date + h1 {
+        margin-top: 12px;
       }
       .alt {
         color: var(--muted);
