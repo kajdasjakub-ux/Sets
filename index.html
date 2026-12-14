@@ -447,6 +447,46 @@
       .ex {
         margin-top: 32px;
       }
+      .ex-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+      }
+      .ex-head .link {
+        font-size: 15px;
+        padding: 12px 0 12px 12px;
+        margin: -12px 0;
+        flex: none;
+      }
+      .row .n.pr {
+        color: var(--accent);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      .nudge {
+        color: var(--accent);
+        font-size: 15px;
+        line-height: 1.4;
+        margin: 0 var(--inset) 12px;
+      }
+      #tabs button.due svg {
+        overflow: visible;
+      }
+      #tabs button {
+        position: relative;
+      }
+      #tabs button.due::after {
+        content: "";
+        position: absolute;
+        top: 8px;
+        left: calc(50% + 10px);
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
       /* each exercise's sets sit on a card, like the lists elsewhere */
       .sets {
         margin-top: 12px;
@@ -1474,6 +1514,31 @@
               return null;
             }
 
+            // A rough max from one set (weight × (1 + reps / 30)), to compare sets with different reps.
+            const est = (x) => x.w * (1 + x.r / 30);
+
+            // The best estimated max of an exercise in finished workouts, or null the first time.
+            function bestBefore(name) {
+              const key = name.trim().toLowerCase();
+              let best = null;
+              for (const s of S.sessions) {
+                if (!s.finished) continue;
+                for (const e of s.ex)
+                  if (e.name.trim().toLowerCase() === key)
+                    for (const x of e.sets)
+                      if (x.done && x.w && x.r) best = Math.max(best ?? 0, est(x));
+              }
+              return best;
+            }
+
+            // Nudge for a backup once there is something to lose and the last one is a week old.
+            function backupDays() {
+              if (!S.sessions.some((s) => s.finished)) return null;
+              if (!S.lastBackup) return Infinity;
+              const days = Math.floor((Date.now() - S.lastBackup) / 864e5);
+              return days >= 7 ? days : null;
+            }
+
             function knownNames() {
               const names = new Set();
               S.workouts.forEach((w) =>
@@ -1609,6 +1674,12 @@
                 onlyHere: "Your data is only on this phone.",
                 cantSave: "This browser can’t save. Add Sets to your Home Screen.",
                 deleteAll: "Delete everything",
+                backupNone: "No backup yet. Make one, so a lost phone doesn't take your workouts with it.",
+                backupOld: "Last backup {0} days ago.",
+                pr: "Personal record",
+                swapEx: "Swap",
+                swapPh: "Instead of {0}",
+                insteadOf: "Instead of {0} today",
                 language: "Language",
                 restLabel: "Rest",
                 nextSet: "Next: set {0}",
@@ -1761,6 +1832,12 @@
                 cantSave:
                   "Ta przeglądarka nie zapisuje danych. Dodaj Sets do ekranu początkowego.",
                 deleteAll: "Usuń wszystko",
+                backupNone: "Nie masz jeszcze kopii. Zrób ją, żeby zgubiony telefon nie zabrał treningów.",
+                backupOld: "Ostatnia kopia {0} dni temu.",
+                pr: "Rekord",
+                swapEx: "Zamień",
+                swapPh: "Zamiast: {0}",
+                insteadOf: "Dziś zamiast: {0}",
                 language: "Język",
                 restLabel: "Przerwa",
                 nextSet: "Teraz seria {0}",
@@ -2196,6 +2273,7 @@
               }
               for (const b of tabsEl.children) {
                 b.classList.toggle("on", b.dataset.tab === nav.tab);
+                b.classList.toggle("due", b.dataset.tab === "settings" && backupDays() != null);
                 b.lastElementChild.textContent = label(b.dataset.tab);
               }
             }
@@ -2373,9 +2451,17 @@
                   e.last?.length && e.last.every((x) => x.r >= e.repMax && x.w != null)
                     ? nextWeight(Math.max(...e.last.map((x) => x.w)))
                     : null;
+                const best = e.name ? bestBefore(e.name) : null;
+                const swappable = e.name && !e.sets.some((x) => x.done);
                 html += `<section class="ex">
-            ${e.name ? `<h2>${esc(e.name)}</h2>` : `<input class="h2-input" data-f="sx-name" data-i="${i}" placeholder="${L("exName")}" list="exercise-names" autocapitalize="sentences">`}
-            ${alt ? `<p class="alt">${esc(alt)}</p>` : ""}
+            ${
+              nav.swap === i
+                ? `<input class="h2-input" data-f="sx-swap" data-i="${i}" placeholder="${esc(L("swapPh", e.name))}" list="exercise-names" autocapitalize="sentences">`
+                : e.name
+                  ? `<div class="ex-head"><h2>${esc(e.name)}</h2>${swappable ? `<button class="link" data-act="sx-swap" data-i="${i}">${L("swapEx")}</button>` : ""}</div>`
+                  : `<input class="h2-input" data-f="sx-name" data-i="${i}" placeholder="${L("exName")}" list="exercise-names" autocapitalize="sentences">`
+            }
+            ${e.was ? `<p class="alt">${esc(L("insteadOf", e.was))}</p>` : alt ? `<p class="alt">${esc(alt)}</p>` : ""}
             <p class="meta">${L("repRange", e.repMin, e.repMax)} · ${last}</p>
             ${up ? `<p class="up">${L("tryMore", `${showW(up)} ${unit()}`)}</p>` : ""}
             <div class="sets">`;
@@ -2391,7 +2477,7 @@
                 }
                 e.sets.forEach((x, k) => {
                   html += `<div class="row ${x.done ? "done" : ""}">
-              <span class="n">${k + 1}</span>
+              ${x.done && best && x.w && x.r && est(x) > best + 1e-9 ? `<span class="n pr" aria-label="${L("pr")}">PR</span>` : `<span class="n">${k + 1}</span>`}
               <div class="step"><button data-act="w-" data-i="${i}" data-k="${k}" aria-label="−${stepText}">−</button><label><input data-f="w" data-i="${i}" data-k="${k}" inputmode="decimal" value="${showW(x.w)}" placeholder="0"><span class="unit">${unit()}</span></label><button data-act="w+" data-i="${i}" data-k="${k}" aria-label="+${stepText}">+</button></div>
               <label class="box"><input data-f="r" data-i="${i}" data-k="${k}" inputmode="numeric" value="${x.r ?? ""}" placeholder="${e.last?.[k]?.r ?? ""}"><span class="unit">${L("reps")}</span></label>
               <button class="check" data-act="set" data-i="${i}" data-k="${k}" aria-label="${L("done")}"></button>
@@ -2604,7 +2690,7 @@
                 .map((p) => ({
                   ...p,
                   value: isLb() ? p.top.w * LB : p.top.w,
-                  max: p.top.w * (1 + p.top.r / 30),
+                  max: est(p.top),
                 }));
             }
 
@@ -2822,6 +2908,10 @@
           <div class="list">${row("autoStart")}${row("sound")}${row("awake")}</div>
           <p class="note">${L("timerNote")}</p>
           <p class="label">${L("data")}</p>
+          ${(() => {
+            const d = backupDays();
+            return d == null ? "" : `<p class="nudge">${d === Infinity ? L("backupNone") : L("backupOld", d)}</p>`;
+          })()}
           <div class="list">
             <button class="chev" data-act="backup"><span class="grow">${L("backup")}</span></button>
             <button class="chev" data-act="share-plan"><span class="grow">${L("share")}</span></button>
@@ -2848,6 +2938,9 @@
             const stamp = () => new Date().toISOString().slice(0, 10);
 
             function backup() {
+              S.lastBackup = Date.now();
+              save();
+              renderTabs();
               const copy = { ...S, kind: "backup", timer: null };
               download(
                 `sets-backup-${stamp()}.json`,
@@ -2995,6 +3088,11 @@
                 addReadyPlan(k === "home" ? homePlan(nav.equip || []) : READY[k]);
                 save();
                 go(first ? "today" : "plan");
+              },
+              "sx-swap"(el) {
+                nav.swap = +el.dataset.i;
+                render();
+                app.querySelector(`[data-f="sx-swap"]`)?.focus();
               },
               "sx-add"() {
                 const s = activeSession();
@@ -3341,6 +3439,14 @@
               actions[el.dataset.act]?.(el);
             });
 
+            // leaving the swap field empty puts the exercise back as it was
+            document.addEventListener("focusout", (ev) => {
+              if (ev.target.dataset?.f === "sx-swap" && !ev.target.value.trim()) {
+                delete nav.swap;
+                setTimeout(render);
+              }
+            });
+
             document.addEventListener("change", (ev) => {
               const el = ev.target;
               const f = el.dataset.f;
@@ -3369,6 +3475,29 @@
                       span.textContent = `${w != null ? showW(w) : "–"} ${unit()} × ${wu.reps}`;
                   });
                 }
+                return;
+              }
+              // a different exercise for today only: the plan keeps the old one
+              if (f === "sx-swap") {
+                const e = activeSession().ex[i];
+                const name = el.value.trim();
+                delete nav.swap;
+                if (name && name.toLowerCase() !== e.name.trim().toLowerCase()) {
+                  e.was = e.was ?? e.name;
+                  e.name = name;
+                  delete e.ref;
+                  const last = lastSetsFor(name);
+                  e.last = last ? last.map((x) => ({ w: x.w, r: x.r })) : null;
+                  e.warm = WARMUP.map(() => false);
+                  e.sets = e.sets.map((_, k) => ({
+                    w: last ? (last[k] ?? last[last.length - 1]).w : null,
+                    r: null,
+                    done: false,
+                  }));
+                  save();
+                  refreshNameList();
+                }
+                render();
                 return;
               }
               if (f === "sx-name") {
