@@ -24,11 +24,14 @@
       :root {
         color-scheme: dark;
         --bg: #000;
-        --group: #1c1c1e;
+        --card: #121214;
+        --card-edge: rgba(255, 255, 255, 0.07);
+        --group: #1e1e22;
         --raised: #2c2c2e;
-        --line: #38383a;
+        --line: rgba(255, 255, 255, 0.1);
         --text: #f2f2f7;
         --muted: #8e8e93;
+        --quiet: rgba(255, 255, 255, 0.45);
         --faint: #5a5a5e;
         --accent: #ffd60a;
         --danger: #ff453a;
@@ -75,6 +78,9 @@
           sans-serif;
         -webkit-tap-highlight-color: transparent;
         -webkit-font-smoothing: antialiased;
+        /* labels and buttons aren't text to copy; fields still are */
+        -webkit-user-select: none;
+        user-select: none;
       }
       button,
       input,
@@ -87,6 +93,15 @@
         border: 0;
         padding: 0;
         cursor: pointer;
+      }
+      input {
+        -webkit-user-select: text;
+        user-select: text;
+      }
+      button,
+      select,
+      input {
+        touch-action: manipulation;
       }
       input,
       select {
@@ -142,8 +157,9 @@
         margin: 0;
       }
       .meta {
-        color: var(--muted);
-        font-size: 16px;
+        color: var(--quiet);
+        font-size: 15px;
+        font-variant-numeric: tabular-nums;
       }
       .counts {
         display: grid;
@@ -188,6 +204,9 @@
       }
       .label-row .label {
         margin: 0;
+      }
+      .meta + .list {
+        margin-top: 12px;
       }
       .note {
         color: var(--faint);
@@ -241,8 +260,9 @@
 
       /* grouped list, like the Notes folder list */
       .list {
-        background: var(--group);
-        border-radius: 14px;
+        background: var(--card);
+        border: 1px solid var(--card-edge);
+        border-radius: 16px;
         overflow: hidden;
       }
       .list > * {
@@ -268,7 +288,7 @@
         min-width: 0;
       }
       .list .sub {
-        color: var(--muted);
+        color: var(--quiet);
         font-size: 15px;
         white-space: nowrap;
         overflow: hidden;
@@ -297,9 +317,10 @@
       .list .x {
         color: var(--faint);
         font-size: 22px;
-        width: 44px;
-        height: 44px;
-        margin-right: -8px;
+        width: 48px;
+        height: 48px;
+        flex: none;
+        margin-right: -10px;
       }
       .inline {
         gap: 16px;
@@ -517,8 +538,8 @@
       /* small timer bar, shown when the big timer is hidden */
       #timer.bar {
         position: fixed;
-        left: max(16px, calc(50% - 264px));
-        right: max(16px, calc(50% - 264px));
+        left: max(20px, calc(50% - 260px));
+        right: max(20px, calc(50% - 260px));
         bottom: calc(var(--tabs-h) + 10px);
         background: rgba(44, 44, 46, 0.92);
         -webkit-backdrop-filter: blur(20px);
@@ -590,8 +611,9 @@
         top: 0;
         left: 0;
         right: 0;
-        height: env(safe-area-inset-top, 0px);
-        background: var(--bg);
+        height: calc(env(safe-area-inset-top, 0px) + 16px);
+        background: linear-gradient(var(--bg) calc(100% - 16px), transparent);
+        pointer-events: none;
         z-index: 3;
       }
       .sheet-btns button:focus {
@@ -747,7 +769,8 @@
       /* progress */
       .picker {
         width: 100%;
-        background: var(--group);
+        background: var(--card);
+        border: 1px solid var(--card-edge);
         border-radius: 14px;
         padding: 16px 18px;
         margin-top: 10px;
@@ -847,6 +870,53 @@
         font-weight: 600;
       }
 
+      /* where the typing goes */
+      .step:focus-within,
+      .box:focus-within,
+      .mini:focus {
+        box-shadow: inset 0 0 0 1.5px var(--accent);
+      }
+      .done .step:focus-within,
+      .done .box:focus-within {
+        box-shadow: none;
+      }
+
+      /* press feedback */
+      .pill,
+      .primary,
+      .circle,
+      .check,
+      .toggle,
+      .link,
+      .go,
+      .x,
+      .step button,
+      #tabs button,
+      #timer .play,
+      #timer.big .adjs button {
+        transition:
+          transform 0.12s ease,
+          opacity 0.12s ease;
+      }
+      .pill:active,
+      .primary:active,
+      .circle:active,
+      .check:active,
+      .toggle:active,
+      .link:active,
+      .go:active,
+      .x:active,
+      .step button:active,
+      #tabs button:active,
+      #timer .play:active,
+      #timer.big .adjs button:active {
+        transform: scale(0.96);
+        opacity: 0.85;
+      }
+      .list > button:active {
+        background: rgba(255, 255, 255, 0.05);
+      }
+
       .shake {
         animation: shake 0.3s;
       }
@@ -864,6 +934,9 @@
         }
         .toggle::after {
           transition: none;
+        }
+        *:active {
+          transform: none !important;
         }
       }
     </style>
@@ -940,7 +1013,8 @@
                   active: null,
                   timer: null,
                 },
-                plan,
+                // a missing field in an older backup or plan file keeps the default
+                Object.fromEntries(Object.entries(plan ?? {}).filter(([, v]) => v != null)),
               );
             }
 
@@ -1224,11 +1298,6 @@
             const activeSession = () => S.sessions.find((s) => s.id === S.active);
             const dayName = (id) =>
               id ? (workoutById(id)?.name ?? L("deleted")) : L("rest");
-            const fmtDate = (iso, opts) =>
-              new Date(iso).toLocaleDateString(
-                "en-GB",
-                opts ?? { weekday: "long", day: "numeric", month: "long" },
-              );
 
             // "2" or "2,5" reads as minutes, "90" as seconds, "2:30" as m:ss
             function parseDuration(text) {
@@ -2558,7 +2627,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 22;
+            const VERSION = 23;
 
             function renderSettings() {
               const row = (k) =>
@@ -3092,7 +3161,9 @@
               async erase() {
                 if (!(await ask(L("eraseQ"), L("delete"), { danger: true }))) return;
                 if (!(await ask(L("eraseQ2"), L("delete"), { danger: true }))) return;
-                localStorage.removeItem(KEY);
+                try {
+                  localStorage.removeItem(KEY);
+                } catch {}
                 S = null;
                 nav = { tab: "today" };
                 drawTimer();
@@ -3198,8 +3269,15 @@
                 if (f === "ex-name") e.name = el.value.trim();
                 if (f === "ex-sets" && v)
                   e.sets = Math.min(10, Math.max(1, Math.round(v)));
-                if (f === "ex-repMin" && v != null) e.repMin = Math.round(v);
-                if (f === "ex-repMax" && v != null) e.repMax = Math.round(v);
+                if (f === "ex-repMin" && v != null) {
+                  e.repMin = Math.max(1, Math.round(v));
+                  e.repMax = Math.max(e.repMax, e.repMin);
+                }
+                if (f === "ex-repMax" && v != null) {
+                  e.repMax = Math.max(1, Math.round(v));
+                  e.repMin = Math.min(e.repMin, e.repMax);
+                }
+                if (f === "ex-repMin" || f === "ex-repMax") render();
                 if (f === "ex-rest") {
                   const sec = parseDuration(el.value);
                   if (sec != null) e.rest = sec;
