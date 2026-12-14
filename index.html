@@ -33,7 +33,9 @@
         --muted: #8e8e93;
         --quiet: rgba(255, 255, 255, 0.45);
         --faint: #5a5a5e;
-        --accent: #ffd60a;
+        --accent: #8e8fe8;
+        /* the accent at low strength, behind accent-coloured text */
+        --accent-dim: #24244a;
         --danger: #ff453a;
         --safe-b: env(safe-area-inset-bottom, 0px);
         --tabs-h: calc(66px + var(--safe-b));
@@ -75,9 +77,10 @@
         background: var(--bg);
         color: var(--text);
         font:
-          18px/1.4 -apple-system,
+          17px/1.4 ui-rounded,
+          "SF Pro Rounded",
+          -apple-system,
           BlinkMacSystemFont,
-          "SF Pro Text",
           "Helvetica Neue",
           sans-serif;
         -webkit-tap-highlight-color: transparent;
@@ -146,14 +149,14 @@
       }
 
       h1 {
-        font-size: 40px;
-        line-height: 1.1;
+        font-size: 34px;
+        line-height: 1.15;
         font-weight: 700;
         letter-spacing: -0.02em;
         margin: 6px 0 8px;
       }
       h2 {
-        font-size: 23px;
+        font-size: 22px;
         font-weight: 700;
         margin: 0;
       }
@@ -170,13 +173,13 @@
         grid-template-columns: 1fr 1fr;
         margin: 4px 0 24px;
         color: var(--muted);
-        font-size: 16px;
+        font-size: 15px;
       }
       .count {
         display: block;
         color: var(--text);
-        font-size: 48px;
-        font-weight: 300;
+        font-size: 40px;
+        font-weight: 600;
         line-height: 1.1;
         font-variant-numeric: tabular-nums;
       }
@@ -187,17 +190,17 @@
       }
       .date {
         color: var(--muted);
-        font-size: 16px;
+        font-size: 15px;
       }
       .lines {
         color: var(--muted);
-        font-size: 19px;
+        font-size: 17px;
         line-height: 1.6;
         margin-bottom: 32px;
       }
       .label {
         color: var(--muted);
-        font-size: 16px;
+        font-size: 15px;
         margin: 32px 0 8px var(--inset);
       }
       .label-row {
@@ -237,17 +240,17 @@
       }
       .center .link,
       .cardio .go {
-        padding: 11px 12px;
-        margin: -11px -12px;
+        padding: 12px;
+        margin: -12px;
       }
       /* the list starts 8 px below, so this one reaches further up instead */
       .label-row .link {
-        padding: 11px 12px 8px;
-        margin: -11px -12px -8px;
+        padding: 12px 12px 8px;
+        margin: -12px -12px -8px;
       }
       .link.quiet {
         color: var(--muted);
-        font-size: 16px;
+        font-size: 15px;
       }
 
       .topbar {
@@ -274,7 +277,7 @@
         font-weight: 600;
         border-radius: 16px;
         padding: 18px;
-        font-size: 19px;
+        font-size: 18px;
       }
       .finish {
         margin-top: 40px;
@@ -366,18 +369,18 @@
         margin: -8px 0;
       }
       .h2-input {
-        font-size: 23px;
+        font-size: 22px;
         font-weight: 700;
         width: 100%;
-        padding: 6px 0;
-        margin: -6px 0;
+        padding: 7px 0;
+        margin: -7px 0;
       }
       .faint {
         color: var(--faint);
       }
       .big-input {
         /* long Polish placeholders still fit on a 375 px screen */
-        font-size: clamp(30px, 9vw, 40px);
+        font-size: clamp(28px, 8.5vw, 34px);
         font-weight: 700;
         width: 100%;
         letter-spacing: -0.02em;
@@ -455,7 +458,7 @@
       .row.warm .n,
       .row.warm .val {
         color: var(--muted);
-        font-size: 17px;
+        font-size: 16px;
         font-variant-numeric: tabular-nums;
       }
       .row.warm .val {
@@ -502,6 +505,7 @@
         min-width: 0;
         text-align: right;
         font-size: 20px;
+        font-weight: 500;
         font-variant-numeric: tabular-nums;
         /* room for the caret, so a lone digit isn't clipped while typing */
         padding: 0 2px 0 0;
@@ -513,6 +517,7 @@
         width: 32px;
         padding: 0 2px 0 0;
         font-size: 20px;
+        font-weight: 500;
         text-align: right;
         font-variant-numeric: tabular-nums;
       }
@@ -615,6 +620,7 @@
       }
       #timer .open {
         flex: 1;
+        align-self: stretch;
         min-width: 0;
         display: flex;
         align-items: center;
@@ -622,8 +628,8 @@
         text-align: left;
       }
       #timer .time-s {
-        font-size: 34px;
-        font-weight: 300;
+        font-size: 30px;
+        font-weight: 500;
         font-variant-numeric: tabular-nums;
       }
       #timer .open .cap {
@@ -639,7 +645,7 @@
         height: 50px;
         flex: none;
         border-radius: 50%;
-        background: rgba(255, 214, 10, 0.18);
+        background: var(--accent-dim);
         color: var(--accent);
         font-size: 16px;
       }
@@ -675,6 +681,7 @@
       .sheet-btns button:focus {
         outline: none;
       }
+      /* big timer: title and next step at the top, time in the middle, controls at the bottom */
       #timer.big {
         position: fixed;
         inset: 0;
@@ -682,78 +689,69 @@
         background: #000;
         display: flex;
         flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        padding: calc(env(safe-area-inset-top, 0px) + 32px) 24px
-          calc(var(--safe-b) + 32px);
+        padding: calc(env(safe-area-inset-top, 0px) + 24px)
+          max(20px, calc(50% - 260px)) calc(var(--safe-b) + 24px);
       }
-      /* title at the top, time in the middle, buttons within thumb reach at the bottom */
+      #timer.big .top {
+        display: flex;
+        min-height: 48px;
+        align-items: center;
+      }
       #timer.big .cap {
         font-size: 34px;
         font-weight: 700;
         letter-spacing: -0.01em;
-      }
-      #timer.big .mid {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        width: 100%;
-      }
-      #timer.big .time {
-        font-size: min(28vw, 150px);
-        font-weight: 200;
-        letter-spacing: -0.02em;
-        font-variant-numeric: tabular-nums;
-        line-height: 1;
+        line-height: 1.15;
+        margin-top: 20px;
       }
       #timer.big .sub {
         color: var(--muted);
-        font-size: 20px;
-        min-height: 28px;
-        margin-top: 16px;
-      }
-      #timer.big .adjs {
-        display: flex;
-        gap: 12px;
-        margin-bottom: 32px;
-      }
-      #timer.big .adjs button {
-        background: var(--group);
-        border-radius: 26px;
-        padding: 14px 24px;
         font-size: 19px;
+        min-height: 27px;
+        margin-top: 4px;
       }
-      #timer.big .circles {
-        width: 100%;
-        max-width: 300px;
-        display: flex;
-        justify-content: space-between;
+      #timer.big .time {
+        margin: auto 0;
+        text-align: center;
+        font-size: min(30vw, 136px);
+        font-weight: 500;
+        letter-spacing: -0.03em;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
       }
-      .circle {
-        width: 96px;
-        height: 96px;
-        border-radius: 50%;
-        font-size: 18px;
-        /* the thin inner ring the Clock app draws on its buttons */
-        box-shadow:
-          inset 0 0 0 2px #000,
-          0 0 0 2px var(--ring);
+      #timer.big .track {
+        height: 6px;
+        border-radius: 3px;
+        background: var(--group);
+        overflow: hidden;
+        margin-bottom: 28px;
       }
-      .circle.gray {
-        background: #2c2c2e;
-        --ring: #2c2c2e;
+      #timer.big .fill {
+        height: 100%;
+        border-radius: 3px;
+        background: var(--accent);
+        transition: width 0.25s linear;
       }
-      .circle.go {
-        background: #3a3000;
+      #timer.big .ctl {
+        display: grid;
+        grid-template-columns: 1fr 1.4fr 1fr;
+        gap: 12px;
+      }
+      #timer.big .ctl button {
+        height: 64px;
+        border-radius: 20px;
+        background: var(--group);
+        font-size: 19px;
+        font-variant-numeric: tabular-nums;
+      }
+      #timer.big .ctl .go {
+        background: var(--accent-dim);
         color: var(--accent);
-        --ring: #3a3000;
+        font-weight: 600;
       }
-      .circle.go.pause {
+      #timer.big .ctl .go.pause {
         background: #3a2410;
         color: #ff9f0a;
-        --ring: #3a2410;
       }
       #timer.big.ring .time,
       #timer.big.ring .cap {
@@ -783,7 +781,8 @@
         justify-content: center;
         gap: 4px;
         height: 54px;
-        font-size: 12px;
+        font-size: 11px;
+        font-weight: 500;
         color: var(--muted);
         white-space: nowrap;
       }
@@ -805,12 +804,12 @@
       }
       .alt {
         color: var(--muted);
-        font-size: 16px;
+        font-size: 15px;
         margin-top: 2px;
       }
       .up {
         color: var(--accent);
-        font-size: 16px;
+        font-size: 15px;
         margin-top: 2px;
       }
       /* ready-plan steps: more air between title, list, note and button */
@@ -842,7 +841,7 @@
       }
       .headline {
         margin-top: 24px;
-        font-size: 40px;
+        font-size: 34px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
         line-height: 1.15;
@@ -953,7 +952,6 @@
       /* press feedback */
       .pill,
       .primary,
-      .circle,
       .check,
       .toggle,
       .link,
@@ -962,14 +960,13 @@
       .step button,
       #tabs button,
       #timer .play,
-      #timer.big .adjs button {
+      #timer.big .ctl button {
         transition:
           transform 0.12s ease,
           opacity 0.12s ease;
       }
       .pill:active,
       .primary:active,
-      .circle:active,
       .check:active,
       .toggle:active,
       .link:active,
@@ -978,7 +975,7 @@
       .step button:active,
       #tabs button:active,
       #timer .play:active,
-      #timer.big .adjs button:active {
+      #timer.big .ctl button:active {
         transform: scale(0.96);
         opacity: 0.85;
       }
@@ -1923,6 +1920,12 @@
               return t.endAt ? Math.max(0, (t.endAt - Date.now()) / 1000) : t.left;
             }
 
+            // how much of the rest is still left, for the bar under the big timer
+            function timerShare() {
+              const t = S.timer;
+              return t.total > 0 ? Math.min(100, (timeLeft() / t.total) * 100) : 0;
+            }
+
             function startTimer() {
               const t = S.timer;
               if (!t) return;
@@ -1985,18 +1988,15 @@
                     ? L("resume")
                     : L("startBtn");
                 timerEl.innerHTML = `
+            <div class="top"><button class="pill" data-act="${t.rang ? "timer-close" : "timer-hide"}">${t.rang ? L("done") : L("hide")}</button></div>
             <p class="cap">${esc(caption)}</p>
-            <div class="mid">
-              <p class="time" role="timer" aria-label="${L("timeLeft")}">${clock(timeLeft())}</p>
-              <p class="sub">${esc(t.sub || "")}</p>
-            </div>
-            <div class="adjs">
-              <button data-act="timer-minus" aria-label="−30 s">−30 s</button>
-              <button data-act="timer-plus" aria-label="+30 s">+30 s</button>
-            </div>
-            <div class="circles">
-              <button class="circle gray" data-act="${t.rang ? "timer-close" : "timer-hide"}">${t.rang ? L("done") : L("hide")}</button>
-              <button class="circle go ${running ? "pause" : ""}" data-act="${playAct}">${playText}</button>
+            <p class="sub">${esc(t.sub || "")}</p>
+            <p class="time" role="timer" aria-label="${L("timeLeft")}">${clock(timeLeft())}</p>
+            <div class="track"><div class="fill" style="width:${timerShare()}%"></div></div>
+            <div class="ctl">
+              <button data-act="timer-minus">−30 s</button>
+              <button class="go ${running ? "pause" : ""}" data-act="${playAct}">${playText}</button>
+              <button data-act="timer-plus">+30 s</button>
             </div>`;
               } else {
                 timerEl.innerHTML = `
@@ -2012,6 +2012,8 @@
               const left = timeLeft();
               const big = timerEl.querySelector(".time");
               if (big) big.textContent = clock(left);
+              const fill = timerEl.querySelector(".fill");
+              if (fill) fill.style.width = timerShare() + "%";
               const small = timerEl.querySelector(".time-s");
               if (small) small.textContent = clock(left);
               if (left <= 0) {
@@ -2612,8 +2614,8 @@
             <text class="axis" x="${X(pts[0].week)}" y="${H - 6}" text-anchor="start">${short(pts[0].week)}</text>
             ${pts.length > 1 ? `<text class="axis" x="${X(pts[pts.length - 1].week)}" y="${H - 6}" text-anchor="end">${short(pts[pts.length - 1].week)}</text>` : ""}
             <line id="cross" x1="0" x2="0" y1="${pad.t - 6}" y2="${H - pad.b}" stroke="#8e8e93" stroke-width="1" visibility="hidden"/>
-            <path d="${line}" fill="none" stroke="#ffd60a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-            ${pts.map((p) => `<circle cx="${X(p.week)}" cy="${Y(p.value)}" r="4.5" fill="#ffd60a" stroke="#000" stroke-width="2"/>`).join("")}
+            <path d="${line}" fill="none" stroke="#8e8fe8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+            ${pts.map((p) => `<circle cx="${X(p.week)}" cy="${Y(p.value)}" r="4.5" fill="#8e8fe8" stroke="#000" stroke-width="2"/>`).join("")}
             <rect x="0" y="0" width="${W}" height="${H}" fill="transparent" id="hit"/>
           </svg><div class="tip" hidden></div>`;
               const svg = box.querySelector("svg");
@@ -2648,7 +2650,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 26;
+            const VERSION = 27;
 
             function renderSettings() {
               const row = (k) =>
