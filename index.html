@@ -33,7 +33,9 @@
         --muted: #8e8e93;
         --quiet: rgba(255, 255, 255, 0.45);
         --faint: #5a5a5e;
-        --accent: #ffd60a;
+        --accent: #8e8fe8;
+        /* the accent at low strength, behind accent-coloured text */
+        --accent-dim: #24244a;
         --danger: #ff453a;
         --safe-b: env(safe-area-inset-bottom, 0px);
         --tabs-h: calc(66px + var(--safe-b));
@@ -642,7 +644,7 @@
         height: 50px;
         flex: none;
         border-radius: 50%;
-        background: rgba(255, 214, 10, 0.18);
+        background: var(--accent-dim);
         color: var(--accent);
         font-size: 16px;
       }
@@ -742,7 +744,7 @@
         font-variant-numeric: tabular-nums;
       }
       #timer.big .ctl .go {
-        background: #3a3000;
+        background: var(--accent-dim);
         color: var(--accent);
         font-weight: 600;
       }
@@ -2611,8 +2613,8 @@
             <text class="axis" x="${X(pts[0].week)}" y="${H - 6}" text-anchor="start">${short(pts[0].week)}</text>
             ${pts.length > 1 ? `<text class="axis" x="${X(pts[pts.length - 1].week)}" y="${H - 6}" text-anchor="end">${short(pts[pts.length - 1].week)}</text>` : ""}
             <line id="cross" x1="0" x2="0" y1="${pad.t - 6}" y2="${H - pad.b}" stroke="#8e8e93" stroke-width="1" visibility="hidden"/>
-            <path d="${line}" fill="none" stroke="#ffd60a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-            ${pts.map((p) => `<circle cx="${X(p.week)}" cy="${Y(p.value)}" r="4.5" fill="#ffd60a" stroke="#000" stroke-width="2"/>`).join("")}
+            <path d="${line}" fill="none" stroke="#8e8fe8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+            ${pts.map((p) => `<circle cx="${X(p.week)}" cy="${Y(p.value)}" r="4.5" fill="#8e8fe8" stroke="#000" stroke-width="2"/>`).join("")}
             <rect x="0" y="0" width="${W}" height="${H}" fill="transparent" id="hit"/>
           </svg><div class="tip" hidden></div>`;
               const svg = box.querySelector("svg");
