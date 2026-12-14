@@ -1,4 +1,4 @@
-const CACHE = 'sets-v22';
+const CACHE = 'sets-v23';
 const FILES = ['./', 'index.html', 'icon.png'];
 
 self.addEventListener('install', (ev) => {
@@ -18,8 +18,11 @@ self.addEventListener('fetch', (ev) => {
   ev.respondWith(
     fetch(ev.request, { cache: 'no-cache' })
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(ev.request, copy));
+        // keep only good answers, so a 404 never replaces the working copy
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(ev.request, copy));
+        }
         return res;
       })
       .catch(() => caches.match(ev.request, { ignoreSearch: true }))
