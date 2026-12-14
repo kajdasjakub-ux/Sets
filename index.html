@@ -111,12 +111,19 @@
         -webkit-overflow-scrolling: touch;
         overscroll-behavior: contain;
         padding: calc(env(safe-area-inset-top, 0px) + 24px)
-          max(20px, calc(50% - 260px)) 120px;
+          max(20px, calc(50% - 260px)) 32px;
       }
       body.working #app,
       body.start #app {
         bottom: 0;
-        padding-bottom: calc(var(--safe-b) + 120px);
+        padding-bottom: calc(var(--safe-b) + 32px);
+      }
+      /* room for the small timer bar, only while it shows */
+      body.timer-bar #app {
+        padding-bottom: 92px;
+      }
+      body.working.timer-bar #app {
+        padding-bottom: calc(var(--safe-b) + 98px);
       }
 
       h1 {
@@ -1825,6 +1832,7 @@
 
             function drawTimer() {
               const t = S?.timer;
+              document.body.classList.toggle("timer-bar", !!t && !t.big);
               if (!t) {
                 timerEl.hidden = true;
                 timerEl.className = "";
