@@ -1346,7 +1346,6 @@
               n == null || n === ""
                 ? ""
                 : String(Math.round(n * 100) / 100).replace(".", ",");
-            const roundKg = (n) => Math.round(n / KG_STEP) * KG_STEP;
             // Weights are saved in kg; with lb on they are only shown and typed in lb.
             const isLb = () => S?.settings.unit === "lb";
             const unit = () => (isLb() ? "lb" : "kg");
@@ -1356,7 +1355,12 @@
             // one step up; in lb that means the next multiple of 5
             const nextWeight = (n) =>
               isLb() ? ((Math.floor((n * LB + 0.05) / 5) + 1) * 5) / LB : n + KG_STEP;
-            const roundW = (n) => (isLb() ? (Math.round((n * LB) / 5) * 5) / LB : roundKg(n));
+            // warm-ups go down to a whole 5 kg (or 5 lb): 47,5 becomes 45, since many machines and
+            // dumbbells have nothing in between
+            const floorW = (n) =>
+              isLb()
+                ? (Math.floor((n * LB) / 5 + 1e-9) * 5) / LB
+                : Math.floor(n / 5 + 1e-9) * 5;
             const clock = (sec) => {
               sec = Math.max(0, Math.round(sec));
               return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
@@ -1891,7 +1895,8 @@
 
             function warmWeight(ex, k) {
               const top = ex.sets[0]?.w;
-              return top ? roundW(top * WARMUP[k].pct) : null;
+              const w = top ? floorW(top * WARMUP[k].pct) : 0;
+              return w > 0 ? w : null;
             }
 
             // timer
@@ -2643,7 +2648,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 25;
+            const VERSION = 26;
 
             function renderSettings() {
               const row = (k) =>
