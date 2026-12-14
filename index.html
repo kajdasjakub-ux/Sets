@@ -37,6 +37,10 @@
         --danger: #ff453a;
         --safe-b: env(safe-area-inset-bottom, 0px);
         --tabs-h: calc(66px + var(--safe-b));
+        /* spacing: 8 inside a block, 12 to 16 between close things, 24 between blocks, 32 between sections */
+        --pad: 16px;
+        /* section labels line up with the text inside the cards */
+        --inset: calc(var(--pad) + 1px);
       }
 
       * {
@@ -194,13 +198,13 @@
       .label {
         color: var(--muted);
         font-size: 16px;
-        margin: 32px 0 8px 4px;
+        margin: 32px 0 8px var(--inset);
       }
       .label-row {
         display: flex;
         justify-content: space-between;
         align-items: baseline;
-        margin: 32px 4px 8px;
+        margin: 32px var(--inset) 8px;
       }
       .label-row .label {
         margin: 0;
@@ -208,14 +212,22 @@
       .meta + .list {
         margin-top: 12px;
       }
+      .list.gap {
+        margin-top: 24px;
+      }
+      /* a title sits the same distance above its list on every screen */
+      :is(h1, .big-input) + .list,
+      :is(h1, .big-input) + .list.gap {
+        margin-top: 16px;
+      }
       .note {
         color: var(--faint);
         font-size: 13px;
-        margin: 8px 4px 0;
+        margin: 8px var(--inset) 0;
       }
       .center {
         text-align: center;
-        margin-top: 28px;
+        margin-top: 24px;
         display: flex;
         justify-content: center;
         gap: 28px;
@@ -270,7 +282,7 @@
         align-items: center;
         gap: 12px;
         min-height: 58px;
-        padding: 12px 18px;
+        padding: 12px var(--pad);
         position: relative;
         width: 100%;
         text-align: left;
@@ -279,7 +291,7 @@
         content: "";
         position: absolute;
         top: 0;
-        left: 18px;
+        left: var(--pad);
         right: 0;
         border-top: 0.5px solid var(--line);
       }
@@ -293,6 +305,10 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+      /* a hint under a setting can take two lines rather than get cut */
+      .list > div .sub {
+        white-space: normal;
       }
       .chev::after {
         content: "›";
@@ -348,7 +364,8 @@
         color: var(--faint);
       }
       .big-input {
-        font-size: 40px;
+        /* long Polish placeholders still fit on a 375 px screen */
+        font-size: clamp(30px, 9vw, 40px);
         font-weight: 700;
         width: 100%;
         letter-spacing: -0.02em;
@@ -391,7 +408,7 @@
 
       /* workout */
       .ex {
-        margin-top: 34px;
+        margin-top: 32px;
       }
       .sets {
         margin-top: 8px;
@@ -522,13 +539,14 @@
       }
 
       .cardio {
-        margin-top: 30px;
+        margin-top: 32px;
         display: flex;
         align-items: center;
-        gap: 16px;
+        gap: 10px;
       }
       .cardio .grow {
         flex: 1;
+        min-width: 0;
       }
       .cardio .go {
         color: var(--accent);
@@ -736,7 +754,7 @@
       }
 
       .hist {
-        margin-top: 26px;
+        margin-top: 24px;
       }
       .alt {
         color: var(--muted);
@@ -750,10 +768,10 @@
       }
       /* ready-plan steps: more air between title, list, note and button */
       .steps h1 {
-        margin: 24px 0 28px;
+        margin: 24px 0;
       }
       .steps .note {
-        margin: 16px 6px 0;
+        margin: 12px var(--inset) 0;
         font-size: 15px;
         line-height: 1.45;
       }
@@ -762,7 +780,7 @@
       }
       .add-ex {
         display: block;
-        margin-top: 28px;
+        margin-top: 24px;
         padding: 12px 0;
       }
 
@@ -772,11 +790,11 @@
         background: var(--card);
         border: 1px solid var(--card-edge);
         border-radius: 14px;
-        padding: 16px 18px;
-        margin-top: 10px;
+        padding: 16px var(--pad);
+        margin-top: 12px;
       }
       .headline {
-        margin-top: 26px;
+        margin-top: 24px;
         font-size: 40px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
@@ -784,7 +802,7 @@
       }
       .chart {
         position: relative;
-        margin-top: 18px;
+        margin-top: 16px;
       }
       .chart svg {
         display: block;
@@ -821,12 +839,12 @@
       }
       .onboard p {
         color: var(--muted);
-        margin: 10px 0 32px;
+        margin: 12px 0 32px;
       }
       .onboard .link {
         display: block;
         width: 100%;
-        margin-top: 20px;
+        margin-top: 24px;
         text-align: center;
       }
 
@@ -856,7 +874,7 @@
       }
       .sheet-btns button {
         flex: 1;
-        padding: 13px;
+        padding: 13px 8px;
         color: var(--accent);
       }
       .sheet-btns button + button {
@@ -2350,7 +2368,7 @@
             .map((k) => {
               const c = S.cardio[k];
               const label = L(k === "pre" ? "before" : "after");
-              return `<div class="list" style="margin-top:20px">
+              return `<div class="list gap">
               <div><span class="grow">${label}</span><button class="toggle ${c.on ? "on" : ""}" data-act="cardio-on" data-k="${k}" aria-label="${label}"></button></div>
               ${
                 c.on
@@ -2645,7 +2663,7 @@
               )
               .join("")}
           </div>
-          <div class="list" style="margin-top:20px">
+          <div class="list gap">
             <button data-act="units"><span class="grow">${L("units")}</span><span class="sub">${unit()}</span></button>
             ${row("bothNames")}
           </div>
