@@ -290,8 +290,9 @@
       .list .x {
         color: var(--faint);
         font-size: 22px;
-        width: 32px;
-        height: 32px;
+        width: 44px;
+        height: 44px;
+        margin-right: -8px;
       }
       .inline {
         gap: 16px;
@@ -454,6 +455,18 @@
         width: 28px;
         height: 28px;
       }
+      /* the circles stay small to look at but take a 48 px tap */
+      .check {
+        position: relative;
+      }
+      .check::before {
+        content: "";
+        position: absolute;
+        inset: -8px;
+      }
+      .row.warm .check::before {
+        inset: -10px;
+      }
       .done .check,
       .check.on {
         background: var(--accent);
@@ -548,8 +561,8 @@
       }
       #timer .x {
         color: var(--muted);
-        width: 34px;
-        height: 44px;
+        width: 48px;
+        height: 48px;
         font-size: 24px;
         flex: none;
       }
@@ -696,6 +709,24 @@
       .hist {
         margin-top: 26px;
       }
+      .alt {
+        color: var(--muted);
+        font-size: 16px;
+        margin-top: 2px;
+      }
+      .up {
+        color: var(--accent);
+        font-size: 16px;
+        margin-top: 2px;
+      }
+      .note + .primary {
+        margin-top: 28px;
+      }
+      .add-ex {
+        display: block;
+        margin-top: 28px;
+        padding: 12px 0;
+      }
 
       /* progress */
       .picker {
@@ -836,6 +867,7 @@
             ];
             const WARMUP_REST = 30;
             const KG_STEP = 2.5;
+            const LB = 2.20462;
             const TIME_STEP = 30;
 
             let S = null;
@@ -885,6 +917,8 @@
                     sound: true,
                     notify: false,
                     awake: true,
+                    unit: "kg",
+                    bothNames: false,
                   },
                   sessions: [],
                   active: null,
@@ -927,6 +961,7 @@
             // empty in Polish. Names someone typed are left alone.
             function matchSampleNames() {
               if (!S) return;
+              relabel();
               const en = lang !== "pl";
               S.workouts.forEach((w) =>
                 w.exercises.forEach((e, i) => {
@@ -973,6 +1008,164 @@
               };
             }
 
+            // Ready plans. Exercises keep both names, [English, Polish], under a fixed key, so the
+            // name follows the app's language and a plan sent to someone else stays readable.
+            const GLOSSARY = {
+              "flat-press": ["Flat press", "Wyciskanie na ławce płaskiej"],
+              "incline-press": ["Incline press", "Wyciskanie na ławce skośnej"],
+              "chest-fly": ["Chest fly", "Rozpiętki"],
+              dips: ["Dips", "Pompki na poręczach"],
+              "push-ups": ["Push-ups", "Pompki"],
+              "decline-push-ups": ["Decline push-ups", "Pompki z nogami na podwyższeniu"],
+              row: ["Row", "Wiosłowanie"],
+              "single-arm-row": ["Single-arm row", "Wiosłowanie jednorącz"],
+              "lat-pulldown": ["Lat pulldown", "Ściąganie drążka wyciągu górnego"],
+              "band-pulldown": ["Band pulldown", "Ściąganie gumy z góry"],
+              "pull-up": ["Pull-up", "Podciąganie nachwytem"],
+              "chin-up": ["Chin-up", "Podciąganie podchwytem"],
+              "inverted-row": ["Inverted row", "Podciąganie australijskie"],
+              "overhead-press": ["Overhead press", "Wyciskanie nad głowę"],
+              "lateral-raise": ["Lateral raise", "Wznosy bokiem"],
+              "rear-delt-fly": ["Rear delt fly", "Odwrotne rozpiętki"],
+              "face-pull": ["Face pull", "Face pull"],
+              "pike-push-ups": ["Pike push-ups", "Pompki pike"],
+              squat: ["Squat", "Przysiad"],
+              "leg-press": ["Leg press", "Wypychanie nóg na suwnicy"],
+              "leg-extension": ["Leg extension", "Prostowanie nóg na maszynie"],
+              "leg-curl": ["Leg curl", "Uginanie nóg na maszynie"],
+              "split-squat": ["Bulgarian split squat", "Przysiad bułgarski"],
+              "reverse-lunge": ["Reverse lunge", "Wykroki w tył"],
+              rdl: ["Romanian deadlift", "Rumuński martwy ciąg"],
+              "nordic-curl": ["Nordic curl", "Nordic curl"],
+              "hip-thrust": ["Hip thrust", "Hip thrust"],
+              "single-leg-hip-thrust": ["Single-leg hip thrust", "Hip thrust jednonóż"],
+              "calf-raise": ["Calf raise", "Wspięcia na palce"],
+              "single-leg-calf-raise": ["Single-leg calf raise", "Wspięcia na palce jednonóż"],
+              curl: ["Bicep curl", "Uginanie ramion"],
+              "hammer-curl": ["Hammer curl", "Uginanie ramion chwytem młotkowym"],
+              pushdown: ["Triceps pushdown", "Prostowanie ramion na wyciągu"],
+              "overhead-extension": ["Overhead triceps extension", "Wyciskanie francuskie"],
+              "bench-dips": ["Bench dips", "Pompki w podporze tyłem"],
+              "hanging-leg-raise": ["Hanging leg raise", "Unoszenie nóg w zwisie"],
+            };
+
+            // days: [English, Polish, exercises]; week: day index per slot, null for rest
+            const READY = {
+              tl: {
+                name: ["Torso / Limbs", "Tułów / Kończyny"],
+                days: [
+                  ["Torso A", "Tułów A", ["incline-press", "lat-pulldown", "row", "lateral-raise"]],
+                  ["Limbs A", "Kończyny A", ["squat", "leg-curl", "curl", "pushdown", "calf-raise"]],
+                  ["Torso B", "Tułów B", ["flat-press", "row", "overhead-press", "rear-delt-fly"]],
+                  ["Limbs B", "Kończyny B", ["rdl", "leg-extension", "hammer-curl", "overhead-extension", "calf-raise"]],
+                ],
+                week: [0, 1, null, 2, 3, null, null],
+              },
+              ul: {
+                name: ["Upper / Lower", "Góra / Dół"],
+                days: [
+                  ["Upper A", "Góra A", ["flat-press", "row", "overhead-press", "lat-pulldown", "curl"]],
+                  ["Lower A", "Dół A", ["squat", "rdl", "leg-extension", "calf-raise"]],
+                  ["Upper B", "Góra B", ["incline-press", "lat-pulldown", "single-arm-row", "lateral-raise", "pushdown"]],
+                  ["Lower B", "Dół B", ["leg-press", "leg-curl", "split-squat", "calf-raise"]],
+                ],
+                week: [0, 1, null, 2, 3, null, null],
+              },
+              fb: {
+                name: ["Full body", "FBW"],
+                days: [
+                  ["Full body A", "FBW A", ["squat", "flat-press", "row", "lateral-raise"]],
+                  ["Full body B", "FBW B", ["rdl", "overhead-press", "lat-pulldown", "curl"]],
+                  ["Full body C", "FBW C", ["leg-press", "incline-press", "single-arm-row", "pushdown"]],
+                ],
+                week: [0, null, 1, null, 2, null, null],
+              },
+            };
+            const EQUIPMENT = ["bar", "dumbbells", "dips", "bands", "bench", "none"];
+
+            // Home plan: each movement takes the best version the equipment allows.
+            function homePlan(eq) {
+              const has = (k) => eq.includes(k);
+              const vPull = has("bar")
+                ? "pull-up"
+                : has("bands")
+                  ? "band-pulldown"
+                  : has("dumbbells")
+                    ? "single-arm-row"
+                    : "inverted-row";
+              const hPush = has("dips")
+                ? "dips"
+                : has("dumbbells") && has("bench")
+                  ? "flat-press"
+                  : "decline-push-ups";
+              const hPull = has("dumbbells") ? "row" : "inverted-row";
+              const vPush = has("dumbbells") ? "overhead-press" : "pike-push-ups";
+              return {
+                name: ["Home", "Dom"],
+                days: [
+                  ["Home A", "Dom A", [vPull, hPush, "split-squat", "nordic-curl", "single-leg-calf-raise"]],
+                  ["Home B", "Dom B", [hPull, vPush, "single-leg-hip-thrust", "split-squat", "single-leg-calf-raise"]],
+                ],
+                week: [0, null, 1, null],
+              };
+            }
+
+            const langIndex = () => (lang === "pl" ? 1 : 0);
+
+            function addReadyPlan(plan) {
+              const i = langIndex();
+              const workouts = plan.days.map(([en, pl, refs]) => ({
+                id: uid(),
+                name: [en, pl][i],
+                label: [en, pl],
+                exercises: refs.map((ref, k) => ({
+                  id: uid(),
+                  ref,
+                  name: GLOSSARY[ref][i],
+                  sets: 2,
+                  repMin: 4,
+                  repMax: 8,
+                  rest: 150,
+                  warmup: k === 0,
+                })),
+              }));
+              const split = {
+                id: uid(),
+                name: plan.name[i],
+                label: plan.name,
+                days: plan.week.map((d) => (d == null ? null : workouts[d].id)),
+              };
+              S.workouts.push(...workouts);
+              S.splits.push(split);
+              S.activeSplit = split.id;
+              S.pos = 0;
+            }
+
+            // Ready-plan names someone hasn't changed follow the language, history included,
+            // so last time's weights still match up after a switch.
+            function relabel() {
+              const i = langIndex();
+              const swap = (o, pair) => {
+                if (pair && o.name === pair[1 - i]) o.name = pair[i];
+              };
+              S.workouts.forEach((w) => {
+                swap(w, w.label);
+                w.exercises.forEach((e) => swap(e, GLOSSARY[e.ref]));
+              });
+              S.splits.forEach((sp) => swap(sp, sp.label));
+              S.sessions.forEach((ss) => {
+                swap(ss, ss.label);
+                ss.ex.forEach((e) => swap(e, GLOSSARY[e.ref]));
+              });
+            }
+
+            // the exercise's name in the other language, when Settings asks for both
+            function otherName(e) {
+              const pair = GLOSSARY[e.ref];
+              const i = langIndex();
+              return S.settings.bothNames && pair && e.name === pair[i] ? pair[1 - i] : "";
+            }
+
             // helpers
 
             const esc = (s) =>
@@ -996,6 +1189,16 @@
                 ? ""
                 : String(Math.round(n * 100) / 100).replace(".", ",");
             const roundKg = (n) => Math.round(n / KG_STEP) * KG_STEP;
+            // Weights are saved in kg; with lb on they are only shown and typed in lb.
+            const isLb = () => S?.settings.unit === "lb";
+            const unit = () => (isLb() ? "lb" : "kg");
+            const weightStep = () => (isLb() ? 5 / LB : KG_STEP);
+            const showW = (n) =>
+              n == null || n === "" ? "" : kg(isLb() ? Math.round(n * LB * 10) / 10 : n);
+            // one step up; in lb that means the next multiple of 5
+            const nextWeight = (n) =>
+              isLb() ? ((Math.floor((n * LB + 0.05) / 5) + 1) * 5) / LB : n + KG_STEP;
+            const roundW = (n) => (isLb() ? (Math.round((n * LB) / 5) * 5) / LB : roundKg(n));
             const clock = (sec) => {
               sec = Math.max(0, Math.round(sec));
               return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
@@ -1048,7 +1251,9 @@
             }
 
             function refreshNameList() {
-              document.getElementById("exercise-names").innerHTML = knownNames()
+              const names = new Set(knownNames());
+              Object.values(GLOSSARY).forEach((pair) => names.add(pair[langIndex()]));
+              document.getElementById("exercise-names").innerHTML = [...names]
                 .map((n) => `<option value="${esc(n)}">`)
                 .join("");
             }
@@ -1146,7 +1351,7 @@
                 progress: "Progress",
                 progressEmpty: "Finish a workout and your progress shows up here.",
                 thisMonth: "this month",
-                bestWeek: "Best set this week. {0} kg since {1}.",
+                bestWeek: "Best set this week. {0} since {1}.",
                 bestOne: "Best set. Do it again next week and a line appears.",
                 past: "Past workouts",
                 weekOf: "Week of {0}",
@@ -1208,6 +1413,26 @@
                 newPlan: "New plan",
                 deletePlanQ: "Delete this plan? Your workouts stay.",
                 timeLeft: "Time left",
+                obReady: "Pick a ready plan",
+                whereTrain: "Where do you train?",
+                atGym: "At a gym",
+                atHome: "At home",
+                equipQ: "What equipment do you have?",
+                eq_bar: "Pull-up bar",
+                eq_dumbbells: "Dumbbells",
+                eq_dips: "Dip bars",
+                eq_bands: "Resistance bands",
+                eq_bench: "Bench",
+                eq_none: "Nothing, just bodyweight",
+                continue: "Continue",
+                readyPlan: "Ready plan",
+                emptyPlan: "Empty plan",
+                perWeek: "{0} days a week",
+                readyHow:
+                  "2 hard sets of 4–8 reps. Leave 1 rep in the tank on the first set and go to failure on the last.",
+                bothNames: "Exercise names in both languages",
+                units: "Units",
+                tryMore: "Try {0} today",
               },
               pl: {
                 tabToday: "Dziś",
@@ -1275,7 +1500,7 @@
                 progress: "Postępy",
                 progressEmpty: "Skończ pierwszy trening, a tu zobaczysz postępy.",
                 thisMonth: "w tym miesiącu",
-                bestWeek: "Najlepsza seria w tym tygodniu. {0} kg od {1}.",
+                bestWeek: "Najlepsza seria w tym tygodniu. {0} od {1}.",
                 bestOne:
                   "Najlepsza seria. Zrób to ćwiczenie w przyszłym tygodniu, a pojawi się wykres.",
                 past: "Poprzednie treningi",
@@ -1338,6 +1563,26 @@
                 minutes: "Minuty",
                 newPlan: "Nowy plan",
                 deletePlanQ: "Usunąć ten plan? Treningi zostaną.",
+                obReady: "Wybierz gotowy plan",
+                whereTrain: "Gdzie trenujesz?",
+                atGym: "Na siłowni",
+                atHome: "W domu",
+                equipQ: "Jaki masz sprzęt?",
+                eq_bar: "Drążek do podciągania",
+                eq_dumbbells: "Hantle",
+                eq_dips: "Poręcze do dipów",
+                eq_bands: "Gumy oporowe",
+                eq_bench: "Ławka",
+                eq_none: "Nic, tylko masa ciała",
+                continue: "Dalej",
+                readyPlan: "Gotowy plan",
+                emptyPlan: "Pusty plan",
+                perWeek: "{0} dni w tygodniu",
+                readyHow:
+                  "2 ciężkie serie po 4–8 powt. W pierwszej zostaw 1 powtórzenie w zapasie, ostatnią rób do upadku.",
+                bothNames: "Nazwy ćwiczeń w obu językach",
+                units: "Jednostki",
+                tryMore: "Dziś spróbuj {0}",
                 timeLeft: "Pozostały czas",
               },
             };
@@ -1430,6 +1675,7 @@
                 date: new Date().toISOString(),
                 workoutId: w.id,
                 name: w.name,
+                label: w.label,
                 cardio: {
                   pre: S.cardio.pre.on ? { ...S.cardio.pre, done: false } : null,
                   post: S.cardio.post.on ? { ...S.cardio.post, done: false } : null,
@@ -1438,6 +1684,7 @@
                   const last = lastSetsFor(e.name);
                   return {
                     name: e.name,
+                    ref: e.ref,
                     rest: e.rest,
                     repMin: e.repMin,
                     repMax: e.repMax,
@@ -1499,7 +1746,7 @@
 
             function warmWeight(ex, k) {
               const top = ex.sets[0]?.w;
-              return top ? roundKg(top * WARMUP[k].pct) : null;
+              return top ? roundW(top * WARMUP[k].pct) : null;
             }
 
             // timer
@@ -1753,7 +2000,8 @@
               document.documentElement.lang = lang;
               document.body.classList.toggle("start", !S);
               if (!S) {
-                renderOnboarding();
+                if (nav.view === "ready") renderReady();
+                else renderOnboarding();
                 return;
               }
               const working = !!S.active;
@@ -1772,6 +2020,7 @@
                 history: renderHistoryItem,
                 progress: renderProgress,
                 settings: renderSettings,
+                ready: renderReady,
               };
               if (working) renderSession();
               else (views[nav.view || nav.tab] || renderToday)();
@@ -1802,9 +2051,53 @@
             <h1>Sets</h1>
             <p>${L("obIntro")}</p>
             <button class="primary" data-act="ob-sample">${L("obSample")}</button>
+            <button class="link" data-act="ob-ready">${L("obReady")}</button>
             <button class="link" data-act="ob-empty">${L("obEmpty")}</button>
             <button class="link" data-act="import">${L("obFile")}</button>
           </div>`;
+            }
+
+            // Ready plan, step by step: add (from Plan) > where > gym or equip
+            function renderReady() {
+              if (!S) tabsEl.hidden = true;
+              const step = nav.step || "where";
+              const top = `<div class="topbar"><button class="pill" data-act="ready-back">${L("back")}</button></div>`;
+              if (step === "add") {
+                app.innerHTML = `${top}<h1>${L("addPlan")}</h1>
+            <div class="list">
+              <button class="chev" data-act="ready-step" data-k="where"><span class="grow">${L("readyPlan")}</span></button>
+              <button class="chev" data-act="new-split"><span class="grow">${L("emptyPlan")}</span></button>
+            </div>`;
+                return;
+              }
+              if (step === "where") {
+                app.innerHTML = `${top}<h1>${L("whereTrain")}</h1>
+            <div class="list">
+              <button class="chev" data-act="ready-step" data-k="gym"><span class="grow">${L("atGym")}</span></button>
+              <button class="chev" data-act="ready-step" data-k="equip"><span class="grow">${L("atHome")}</span></button>
+            </div>`;
+                return;
+              }
+              if (step === "gym") {
+                app.innerHTML = `${top}<h1>${L("obReady")}</h1>
+            <div class="list">
+              ${Object.entries(READY)
+                .map(
+                  ([k, plan]) =>
+                    `<button class="chev" data-act="ready-add" data-k="${k}"><span class="grow">${esc(plan.name[langIndex()])}<div class="sub">${L("perWeek", plan.days.length)}</div></span></button>`,
+                )
+                .join("")}
+            </div>
+            <p class="note">${L("readyHow")}</p>`;
+                return;
+              }
+              const eq = nav.equip || [];
+              app.innerHTML = `${top}<h1>${L("equipQ")}</h1>
+            <div class="list">
+              ${EQUIPMENT.map((k) => `<button data-act="equip" data-k="${k}"><span class="grow">${L("eq_" + k)}</span>${eq.includes(k) ? '<span class="tick"></span>' : ""}</button>`).join("")}
+            </div>
+            <p class="note">${L("readyHow")}</p>
+            <button class="primary" data-act="ready-add" data-k="home">${L("continue")}</button>`;
             }
 
             function renderToday() {
@@ -1857,23 +2150,32 @@
               const s = activeSession();
               const firstTime = !S.sessions.some((x) => x.finished);
               let html = `<h1>${esc(s.name)}</h1>`;
+              const stepText = isLb() ? "5 lb" : "2,5 kg";
               if (firstTime) html += `<p class="meta">${L("firstHint")}</p>`;
               html += cardioRow(s.cardio.pre, "pre");
 
               s.ex.forEach((e, i) => {
                 const last = e.last
-                  ? L("lastTime", e.last.map((x) => `${kg(x.w)} × ${x.r}`).join(", "))
+                  ? L("lastTime", e.last.map((x) => `${showW(x.w)} × ${x.r}`).join(", "))
                   : L("firstTime");
+                const alt = otherName(e);
+                // every set reached the top of the range last time: time for more weight
+                const up =
+                  e.last?.length && e.last.every((x) => x.r >= e.repMax && x.w != null)
+                    ? nextWeight(Math.max(...e.last.map((x) => x.w)))
+                    : null;
                 html += `<section class="ex">
             ${e.name ? `<h2>${esc(e.name)}</h2>` : `<input class="h2-input" data-f="sx-name" data-i="${i}" placeholder="${L("exName")}" list="exercise-names" autocapitalize="sentences">`}
+            ${alt ? `<p class="alt">${esc(alt)}</p>` : ""}
             <p class="meta">${L("repRange", e.repMin, e.repMax)} · ${last}</p>
+            ${up ? `<p class="up">${L("tryMore", `${showW(up)} ${unit()}`)}</p>` : ""}
             <div class="sets">`;
                 if (e.warmup) {
                   WARMUP.forEach((wu, k) => {
                     const w = warmWeight(e, k);
                     html += `<div class="row warm ${e.warm[k] ? "done" : ""}">
                 <span class="n"></span>
-                <span class="val">${L("warmup")} <span data-wv="${i}-${k}">${w != null ? kg(w) : "–"} kg × ${wu.reps}</span></span>
+                <span class="val">${L("warmup")} <span data-wv="${i}-${k}">${w != null ? showW(w) : "–"} ${unit()} × ${wu.reps}</span></span>
                 <button class="check" data-act="warm" data-i="${i}" data-k="${k}" aria-label="${L("warmup")}"></button>
               </div>`;
                   });
@@ -1881,7 +2183,7 @@
                 e.sets.forEach((x, k) => {
                   html += `<div class="row ${x.done ? "done" : ""}">
               <span class="n">${k + 1}</span>
-              <div class="step"><button data-act="w-" data-i="${i}" data-k="${k}" aria-label="−2,5 kg">−</button><label><input data-f="w" data-i="${i}" data-k="${k}" inputmode="decimal" value="${kg(x.w)}" placeholder="0"><span class="unit">kg</span></label><button data-act="w+" data-i="${i}" data-k="${k}" aria-label="+2,5 kg">+</button></div>
+              <div class="step"><button data-act="w-" data-i="${i}" data-k="${k}" aria-label="−${stepText}">−</button><label><input data-f="w" data-i="${i}" data-k="${k}" inputmode="decimal" value="${showW(x.w)}" placeholder="0"><span class="unit">${unit()}</span></label><button data-act="w+" data-i="${i}" data-k="${k}" aria-label="+${stepText}">+</button></div>
               <label class="box"><input data-f="r" data-i="${i}" data-k="${k}" inputmode="numeric" value="${x.r ?? ""}" placeholder="${e.last?.[k]?.r ?? ""}"><span class="unit">${L("reps")}</span></label>
               <button class="check" data-act="set" data-i="${i}" data-k="${k}" aria-label="${L("done")}"></button>
             </div>`;
@@ -1889,6 +2191,7 @@
                 html += `</div></section>`;
               });
 
+              html += `<button class="link add-ex" data-act="sx-add">${L("addExercise")}</button>`;
               html += cardioRow(s.cardio.post, "post");
               html += `<button class="primary finish" data-act="finish">${L("finish")}</button>
           <p class="center"><button class="link quiet" data-act="discard">${L("cancelWorkout")}</button></p>`;
@@ -1906,7 +2209,7 @@
               s.ex.forEach((e) => {
                 const done = e.sets.filter((x) => x.done);
                 if (done.length)
-                  html += `${e.name ? `<h2 class="hist">${esc(e.name)}</h2>` : ""}<p class="lines">${done.map((x) => `${kg(x.w)} kg × ${x.r}`).join("<br>")}</p>`;
+                  html += `${e.name ? `<h2 class="hist">${esc(e.name)}</h2>` : ""}<p class="lines">${done.map((x) => `${showW(x.w)} ${unit()} × ${x.r}`).join("<br>")}</p>`;
               });
               html += `<p class="center"><button class="link quiet" data-act="delete-history" data-id="${s.id}">${L("deleteSession")}</button></p>`;
               app.innerHTML = html;
@@ -1918,7 +2221,7 @@
           <p class="label">${L("whichPlan")}</p>
           <div class="list">
             ${S.splits.map((s) => `<button data-act="use-split" data-id="${s.id}"><span class="grow">${esc(s.name)}</span>${s.id === split?.id ? '<span class="tick"></span>' : ""}</button>`).join("")}
-            <button data-act="new-split"><span class="link">${L("addPlan")}</span></button>
+            <button data-act="ready-start"><span class="link">${L("addPlan")}</span></button>
           </div>
           ${
             split
@@ -2021,7 +2324,7 @@
             ${w.exercises
               .map(
                 (e, i) => `<button class="chev" data-act="edit-ex" data-i="${i}">
-              <span class="grow">${esc(e.name) || `<span class="faint">${L("exName")}</span>`}<div class="sub">${L("exSub", setsWord(e.sets), e.repMin, e.repMax, clock(e.rest))}</div></span></button>`,
+              <span class="grow">${esc(e.name) || `<span class="faint">${L("exName")}</span>`}${otherName(e) ? `<div class="sub">${esc(otherName(e))}</div>` : ""}<div class="sub">${L("exSub", setsWord(e.sets), e.repMin, e.repMax, clock(e.rest))}</div></span></button>`,
               )
               .join("")}
             <button data-act="ex-add"><span class="link">${L("addExercise")}</span></button>
@@ -2089,7 +2392,7 @@
               }
               return [...weeks.values()]
                 .sort((a, b) => a.week - b.week)
-                .map((p) => ({ ...p, value: p.top.w }));
+                .map((p) => ({ ...p, value: isLb() ? p.top.w * LB : p.top.w }));
             }
 
             function pastList(finished) {
@@ -2151,8 +2454,8 @@
 
               app.innerHTML = `<h1>${L("progress")}</h1>${counts}
           <select class="picker" data-f="progress-ex" aria-label="${L("exercise")}">${names.map((n) => `<option ${n === name ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
-          <p class="headline">${kg(latest.top.w)} kg × ${latest.top.r}</p>
-          <p class="meta">${pts.length > 1 ? L("bestWeek", sign + kg(Math.abs(diff)), shortDate(pts[0].week)) : L("bestOne")}</p>
+          <p class="headline">${showW(latest.top.w)} ${unit()} × ${latest.top.r}</p>
+          <p class="meta">${pts.length > 1 ? L("bestWeek", `${sign}${kg(Math.round(Math.abs(diff) * 10) / 10)} ${unit()}`, shortDate(pts[0].week)) : L("bestOne")}</p>
           <div class="chart" id="chart"></div>
           ${pastList(finished)}`;
               drawChart(document.getElementById("chart"), pts);
@@ -2179,7 +2482,7 @@
               let y0 = Math.min(...ys),
                 y1 = Math.max(...ys);
               const span = y1 - y0 || Math.max(5, y1 * 0.1);
-              const step = KG_STEP;
+              const step = isLb() ? 5 : KG_STEP;
               y0 = Math.max(0, Math.floor((y0 - span * 0.25) / step) * step);
               y1 = Math.ceil((y1 + span * 0.25) / step) * step;
               const X = (v) => pad.l + ((v - x0) / (x1 - x0)) * (W - pad.l - pad.r);
@@ -2219,7 +2522,7 @@
                 cross.setAttribute("x2", cx);
                 cross.setAttribute("visibility", "visible");
                 tip.hidden = false;
-                tip.innerHTML = `${L("weekOf", short(best.week))}<br><b>${kg(best.top.w)} kg × ${best.top.r}</b>`;
+                tip.innerHTML = `${L("weekOf", short(best.week))}<br><b>${showW(best.top.w)} ${unit()} × ${best.top.r}</b>`;
                 const px = cx * (r.width / W);
                 tip.style.left = Math.min(Math.max(px, 60), r.width - 60) + "px";
                 tip.style.top = "-8px";
@@ -2236,7 +2539,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 21;
+            const VERSION = 22;
 
             function renderSettings() {
               const row = (k) =>
@@ -2253,6 +2556,10 @@
                   `<button data-act="lang-set" data-k="${k}"><span class="grow">${n}</span>${lang === k ? '<span class="tick"></span>' : ""}</button>`,
               )
               .join("")}
+          </div>
+          <div class="list" style="margin-top:20px">
+            <button data-act="units"><span class="grow">${L("units")}</span><span class="sub">${unit()}</span></button>
+            ${row("bothNames")}
           </div>
           <p class="label">${L("restTimer")}</p>
           <div class="list">${row("autoStart")}${row("sound")}${row("notify")}${row("awake")}</div>
@@ -2393,6 +2700,66 @@
                 save();
                 render();
               },
+              "ob-ready"() {
+                nav = { tab: "today", view: "ready", step: "where" };
+                render();
+              },
+              "ready-start"() {
+                go("plan", "ready", null, { step: "add" });
+              },
+              "ready-step"(el) {
+                nav.step = el.dataset.k;
+                render();
+                app.scrollTop = 0;
+              },
+              "ready-back"() {
+                const back = { gym: "where", equip: "where", where: S ? "add" : null }[nav.step];
+                if (back) {
+                  nav.step = back;
+                  render();
+                } else if (S) go("plan");
+                else {
+                  nav = { tab: "today" };
+                  render();
+                }
+              },
+              equip(el) {
+                const k = el.dataset.k;
+                let eq = nav.equip || [];
+                if (eq.includes(k)) eq = eq.filter((x) => x !== k);
+                else eq = k === "none" ? ["none"] : [...eq.filter((x) => x !== "none"), k];
+                nav.equip = eq;
+                render();
+              },
+              "ready-add"(el) {
+                const k = el.dataset.k;
+                const first = !S;
+                if (first) S = fresh({});
+                addReadyPlan(k === "home" ? homePlan(nav.equip || []) : READY[k]);
+                save();
+                go(first ? "today" : "plan");
+              },
+              "sx-add"() {
+                const s = activeSession();
+                s.ex.push({
+                  name: "",
+                  rest: 120,
+                  repMin: 4,
+                  repMax: 8,
+                  warmup: false,
+                  last: null,
+                  warm: WARMUP.map(() => false),
+                  sets: [0, 1].map(() => ({ w: null, r: null, done: false })),
+                });
+                save();
+                render();
+                app.querySelector(`[data-f="sx-name"][data-i="${s.ex.length - 1}"]`)?.focus();
+              },
+              units() {
+                S.settings.unit = isLb() ? "kg" : "lb";
+                save();
+                render();
+              },
               "ob-empty"() {
                 S = fresh({});
                 save();
@@ -2441,7 +2808,7 @@
 
               "w-"(el) {
                 const { e, x, k } = sessionSet(el);
-                x.w = Math.max(0, (x.w ?? 0) - KG_STEP);
+                x.w = Math.max(0, (x.w ?? 0) - weightStep());
                 if (k === 0) fillDown(e);
                 else x.auto = false;
                 save();
@@ -2449,7 +2816,7 @@
               },
               "w+"(el) {
                 const { e, x, k } = sessionSet(el);
-                x.w = (x.w ?? 0) + KG_STEP;
+                x.w = (x.w ?? 0) + weightStep();
                 if (k === 0) fillDown(e);
                 else x.auto = false;
                 save();
@@ -2747,23 +3114,23 @@
               if (f === "w" || f === "r") {
                 const { x, k } = sessionSet(el);
                 const v = num(el.value);
-                x[f] = v == null ? null : f === "r" ? Math.round(v) : v;
+                x[f] = v == null ? null : f === "r" ? Math.round(v) : isLb() ? v / LB : v;
                 if (f === "w" && k) x.auto = false;
-                el.value = f === "w" ? kg(x[f]) : (x[f] ?? "");
+                el.value = f === "w" ? showW(x[f]) : (x[f] ?? "");
                 save();
                 // re-rendering here would steal focus from the field the user tapped next
                 if (f === "w" && +el.dataset.k === 0) {
                   const e = activeSession().ex[i];
                   fillDown(e).forEach((k) => {
                     const input = app.querySelector(`[data-f="w"][data-i="${i}"][data-k="${k}"]`);
-                    if (input) input.value = kg(e.sets[k].w);
+                    if (input) input.value = showW(e.sets[k].w);
                   });
                   save();
                   WARMUP.forEach((wu, k) => {
                     const span = app.querySelector(`[data-wv="${i}-${k}"]`);
                     const w = warmWeight(e, k);
                     if (span)
-                      span.textContent = `${w != null ? kg(w) : "–"} kg × ${wu.reps}`;
+                      span.textContent = `${w != null ? showW(w) : "–"} ${unit()} × ${wu.reps}`;
                   });
                 }
                 return;
@@ -2775,8 +3142,17 @@
                 // also name it in the plan, so next time it is already there
                 const pe = workoutById(s.workoutId)?.exercises[i];
                 if (pe && !pe.name) pe.name = name;
+                const e = s.ex[i];
+                const last = !e.last && lastSetsFor(name);
+                if (last) {
+                  e.last = last.map((x) => ({ w: x.w, r: x.r }));
+                  e.sets.forEach((x, k) => {
+                    if (x.w == null) x.w = (last[k] ?? last[last.length - 1]).w;
+                  });
+                }
                 save();
                 refreshNameList();
+                if (last) render();
                 return;
               }
               if (f === "progress-ex") {
