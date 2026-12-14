@@ -719,8 +719,17 @@
         font-size: 16px;
         margin-top: 2px;
       }
-      .note + .primary {
-        margin-top: 28px;
+      /* ready-plan steps: more air between title, list, note and button */
+      .steps h1 {
+        margin: 24px 0 28px;
+      }
+      .steps .note {
+        margin: 16px 6px 0;
+        font-size: 15px;
+        line-height: 1.45;
+      }
+      .steps .primary {
+        margin-top: 40px;
       }
       .add-ex {
         display: block;
@@ -1998,6 +2007,7 @@
 
             function render() {
               document.documentElement.lang = lang;
+              app.classList.remove("steps");
               document.body.classList.toggle("start", !S);
               if (!S) {
                 if (nav.view === "ready") renderReady();
@@ -2061,6 +2071,7 @@
             function renderReady() {
               if (!S) tabsEl.hidden = true;
               const step = nav.step || "where";
+              app.classList.add("steps");
               const top = `<div class="topbar"><button class="pill" data-act="ready-back">${L("back")}</button></div>`;
               if (step === "add") {
                 app.innerHTML = `${top}<h1>${L("addPlan")}</h1>
