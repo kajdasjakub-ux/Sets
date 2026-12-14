@@ -465,6 +465,30 @@
         font-weight: 700;
         letter-spacing: 0.02em;
       }
+      .week {
+        background: var(--card);
+        border: 1px solid var(--card-edge);
+        border-radius: 14px;
+        padding: 12px var(--pad) 14px;
+        margin-bottom: 24px;
+        font-size: 17px;
+      }
+      .week-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 4px;
+      }
+      .week .label {
+        margin: 0;
+      }
+      .week .x {
+        color: var(--muted);
+        font-size: 22px;
+        width: 44px;
+        height: 44px;
+        margin: -12px -14px -12px 0;
+      }
       .nudge {
         color: var(--accent);
         font-size: 15px;
@@ -1680,6 +1704,9 @@
                 swapEx: "Swap",
                 swapPh: "Instead of {0}",
                 insteadOf: "Instead of {0} today",
+                lastWeek: "Last week",
+                improved: "Most improved: {0}",
+                close: "Close",
                 language: "Language",
                 restLabel: "Rest",
                 nextSet: "Next: set {0}",
@@ -1838,6 +1865,9 @@
                 swapEx: "Zamień",
                 swapPh: "Zamiast: {0}",
                 insteadOf: "Dziś zamiast: {0}",
+                lastWeek: "Zeszły tydzień",
+                improved: "Największy postęp: {0}",
+                close: "Zamknij",
                 language: "Język",
                 restLabel: "Przerwa",
                 nextSet: "Teraz seria {0}",
@@ -2410,18 +2440,43 @@
                 const list = named.length
                   ? `<div class="list">${named.map((e) => `<div><span class="grow">${esc(e.name)}<div class="sub">${L("exSub", setsWord(e.sets), e.repMin, e.repMax, clock(e.rest))}</div></span></div>`).join("")}</div>`
                   : `<p class="lines">${w.exercises.length ? exercisesWord(w.exercises.length) : L("noExercises")}</p>`;
-                app.innerHTML = `<div class="today">${today}<h1>${esc(w.name)}</h1>${list}
+                app.innerHTML = `<div class="today">${weekCard()}${today}<h1>${esc(w.name)}</h1>${list}
             <div class="actions"><button class="primary" data-act="start" data-id="${w.id}">${L("start")}</button>
             <p class="center"><button class="link quiet" data-act="pick">${L("different")}</button></p></div></div>`;
               } else {
                 const after =
                   split.days.slice(S.pos + 1).find((d) => d) ??
                   split.days.find((d) => d);
-                app.innerHTML = `<div class="today">${today}<h1>${L("restDay")}</h1>
+                app.innerHTML = `<div class="today">${weekCard()}${today}<h1>${L("restDay")}</h1>
             <p class="lines">${after ? L("next", esc(dayName(after))) : ""}</p>
             <div class="actions"><button class="primary" data-act="skip-rest">${L("skipRest")}</button>
             <p class="center"><button class="link quiet" data-act="pick">${L("trainAnyway")}</button></p></div></div>`;
               }
+            }
+
+            // From Monday until closed: what last week added up to.
+            function weekCard() {
+              const now = weekStart(new Date().toISOString());
+              if (S.summaryWeek === now) return "";
+              const prev = weekStart(new Date(now - 3 * 864e5).toISOString());
+              const done = S.sessions.filter((x) => x.finished && weekStart(x.date) === prev);
+              if (!done.length) return "";
+              const sets = done.reduce((n, x) => n + x.ex.reduce((m, e) => m + e.sets.filter((y) => y.done).length, 0), 0);
+              // the biggest gain in estimated max against every week before
+              let top = null;
+              for (const name of new Set(done.flatMap((x) => x.ex.map((e) => e.name.trim())).filter(Boolean))) {
+                const series = weeklySeries(name);
+                const week = series.find((q) => q.week === prev);
+                const before = series.filter((q) => q.week < prev);
+                if (!week || !before.length) continue;
+                const gain = (week.max / Math.max(...before.map((q) => q.max)) - 1) * 100;
+                if (Math.round(gain) > 0 && (!top || gain > top.gain)) top = { name, gain };
+              }
+              return `<div class="week">
+            <div class="week-top"><p class="label">${L("lastWeek")}</p><button class="x" data-act="week-close" aria-label="${L("close")}">×</button></div>
+            <p>${done.length} ${workoutsWord(done.length)} · ${setsWord(sets)}</p>
+            ${top ? `<p class="up">${L("improved", `${esc(top.name)} ${pct(top.gain)}`)}</p>` : ""}
+          </div>`;
             }
 
             function cardioRow(c, which) {
@@ -3088,6 +3143,11 @@
                 addReadyPlan(k === "home" ? homePlan(nav.equip || []) : READY[k]);
                 save();
                 go(first ? "today" : "plan");
+              },
+              "week-close"() {
+                S.summaryWeek = weekStart(new Date().toISOString());
+                save();
+                render();
               },
               "sx-swap"(el) {
                 nav.swap = +el.dataset.i;
