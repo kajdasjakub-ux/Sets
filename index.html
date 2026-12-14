@@ -845,7 +845,7 @@
             const timerEl = document.getElementById("timer");
             const tabsEl = document.getElementById("tabs");
 
-            // ---------- storage ----------
+            // storage
 
             function load() {
               try {
@@ -973,7 +973,7 @@
               };
             }
 
-            // ---------- helpers ----------
+            // helpers
 
             const esc = (s) =>
               String(s ?? "").replace(
@@ -1077,7 +1077,7 @@
             }
             const tell = (text) => ask(text, "OK", { only: true });
 
-            // ---------- language ----------
+            // language
 
             const TEXT = {
               en: {
@@ -1118,7 +1118,6 @@
                 workouts: "Workouts",
                 addWorkout: "Add workout",
                 order: "Order of days",
-                addOrder: "Add order",
                 noDays: "No days",
                 treadmill: "Treadmill",
                 before: "Before workout",
@@ -1127,8 +1126,6 @@
                 speed: "Speed",
                 incline: "Incline",
                 rest: "Rest",
-                inUse: "In use",
-                useThis: "Use this",
                 name: "Name",
                 orderHint:
                   "The app goes through these days one by one, then starts again from day 1.",
@@ -1165,7 +1162,6 @@
                 backup: "Save a backup",
                 share: "Send my plan to someone",
                 open: "Open a backup or plan",
-                csv: "Export for Excel",
                 onlyHere: "Your data is only on this phone.",
                 cantSave: "This browser can’t save. Add Sets to your Home Screen.",
                 deleteAll: "Delete everything",
@@ -1251,7 +1247,6 @@
                 workouts: "Treningi",
                 addWorkout: "Dodaj trening",
                 order: "Kolejność dni",
-                addOrder: "Dodaj kolejność",
                 noDays: "Brak dni",
                 treadmill: "Bieżnia",
                 before: "Przed treningiem",
@@ -1260,8 +1255,6 @@
                 speed: "Prędkość",
                 incline: "Nachylenie",
                 rest: "Przerwa",
-                inUse: "W użyciu",
-                useThis: "Wybierz",
                 name: "Nazwa",
                 orderHint:
                   "Aplikacja idzie przez te dni po kolei, a potem wraca do dnia 1.",
@@ -1299,7 +1292,6 @@
                 backup: "Zrób kopię zapasową",
                 share: "Wyślij komuś swój plan",
                 open: "Otwórz kopię lub plan",
-                csv: "Eksport do Excela",
                 onlyHere: "Twoje dane są tylko na tym telefonie.",
                 cantSave:
                   "Ta przeglądarka nie zapisuje danych. Dodaj Sets do ekranu początkowego.",
@@ -1409,7 +1401,7 @@
               render();
             }
 
-            // ---------- rotation ----------
+            // rotation
 
             function currentSplit() {
               return splitById(S.activeSplit) ?? S.splits[0] ?? null;
@@ -1428,7 +1420,7 @@
               }
             }
 
-            // ---------- sessions ----------
+            // sessions
 
             function startWorkout(workoutId) {
               const w = workoutById(workoutId);
@@ -1510,7 +1502,7 @@
               return top ? roundKg(top * WARMUP[k].pct) : null;
             }
 
-            // ---------- timer ----------
+            // timer
             // S.timer = { label, sub, total, endAt (ms, when running), left (sec, when paused), rang }
 
             function setTimer(label, sub, seconds, run) {
@@ -1634,7 +1626,7 @@
               }
             }
 
-            // ---------- alarm: sound, notification, screen ----------
+            // alarm: sound, notification, screen
 
             let beep = null;
             let audioReady = false;
@@ -1730,7 +1722,7 @@
               wakeLock = null;
             }
 
-            // ---------- views ----------
+            // views
 
             const ICONS = {
               today: '<path d="M6.5 9v6M17.5 9v6M4 10.5v3M20 10.5v3M6.5 12h11"/>',
@@ -2064,7 +2056,7 @@
           </p>`;
             }
 
-            // ---------- progress ----------
+            // progress
 
             function weekStart(iso) {
               const d = new Date(iso);
@@ -2241,10 +2233,10 @@
               svg.addEventListener("pointerleave", hide);
             }
 
-            // ---------- settings & data ----------
+            // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 18;
+            const VERSION = 19;
 
             function renderSettings() {
               const row = (k) =>
@@ -2273,7 +2265,7 @@
           </div>
           <p class="note">${L(memoryOnly ? "cantSave" : "onlyHere")}</p>
           <p class="center"><button class="link quiet" data-act="erase">${L("deleteAll")}</button></p>
-          <p class="center version">${VERSION}</p>`;
+          <p class="center version">Sets ${VERSION}</p>`;
             }
 
             function download(name, text, type) {
@@ -2369,7 +2361,7 @@
               input.click();
             }
 
-            // ---------- events ----------
+            // events
 
             // First time on an exercise: later sets follow set 1's weight until changed by hand.
             function fillDown(e) {
@@ -2835,7 +2827,7 @@
               keepAwake();
             });
 
-            // ---------- boot ----------
+            // boot
 
             // no pinch zoom: iOS can ignore user-scalable=no
             document.addEventListener("gesturestart", (ev) => ev.preventDefault());
