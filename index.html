@@ -173,7 +173,7 @@
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 12px;
-        margin: 16px 0 24px;
+        margin: 16px 0 12px;
         color: var(--muted);
         font-size: 15px;
       }
@@ -885,7 +885,6 @@
         border: 1px solid var(--card-edge);
         border-radius: 14px;
         padding: 16px var(--pad);
-        margin-top: 12px;
       }
       .headline {
         margin-top: 24px;
@@ -916,6 +915,9 @@
       .chart .grid {
         stroke: rgba(255, 255, 255, 0.14);
         stroke-width: 1;
+      }
+      .chart + .label {
+        margin-top: 24px;
       }
       .chart .tip {
         position: absolute;
