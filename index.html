@@ -447,14 +447,22 @@
       .ex {
         margin-top: 32px;
       }
+      /* each exercise's sets sit on a card, like the lists elsewhere */
       .sets {
-        margin-top: 8px;
+        margin-top: 12px;
+        background: var(--card);
+        border: 1px solid var(--card-edge);
+        border-radius: 14px;
+        padding: 0 8px 0 10px;
+      }
+      .sets > .row:first-child {
+        border-top: 0;
       }
       .row {
         display: grid;
-        grid-template-columns: 22px minmax(0, 1fr) 88px 36px;
+        grid-template-columns: 14px minmax(0, 1fr) 84px 34px;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         min-height: 64px;
         border-top: 0.5px solid var(--line);
       }
@@ -593,10 +601,14 @@
       }
 
       .cardio {
-        margin-top: 32px;
+        margin-top: 24px;
         display: flex;
         align-items: center;
         gap: 10px;
+        background: var(--card);
+        border: 1px solid var(--card-edge);
+        border-radius: 14px;
+        padding: 12px 10px 12px var(--pad);
       }
       .cardio .grow {
         flex: 1;
@@ -651,13 +663,21 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      /* the cardio line can be long: let it take two short lines instead of "…" */
+      #timer .open .cap small {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        white-space: normal;
+        font-size: 13px;
+      }
       #timer .play {
         width: 50px;
         height: 50px;
         flex: none;
         border-radius: 50%;
-        background: var(--accent-dim);
-        color: var(--accent);
+        background: var(--accent);
+        color: #000;
         font-size: 16px;
       }
       #timer .x {
@@ -761,8 +781,8 @@
         font-weight: 600;
       }
       #timer.big .ctl .go.pause {
-        background: #3a2410;
-        color: #ff9f0a;
+        background: #f2f2f7;
+        color: #000;
       }
       #timer.big.ring .time,
       #timer.big.ring .cap {
@@ -1563,6 +1583,10 @@
                 bestOne: "Best set. Do it again next week and a line appears.",
                 past: "Past workouts",
                 weekOf: "Week of {0}",
+                total: "Total",
+                totalMeta: "Stronger than when you started, averaged over {0}.",
+                totalOne: "Your starting point. Train next week and you'll see the change.",
+                byExercise: "By exercise",
                 exercise: "Exercise",
                 restTimer: "Rest timer",
                 autoStart: "Timer starts on its own",
@@ -1709,6 +1733,10 @@
                   "Najlepsza seria. Zrób to ćwiczenie w przyszłym tygodniu, a pojawi się wykres.",
                 past: "Poprzednie treningi",
                 weekOf: "Tydzień od {0}",
+                total: "Łącznie",
+                totalMeta: "Tyle siły więcej niż na początku, średnio z {0}.",
+                totalOne: "To twój punkt startu. Zrób trening w przyszłym tygodniu, a zobaczysz zmianę.",
+                byExercise: "Według ćwiczeń",
                 exercise: "Ćwiczenie",
                 restTimer: "Minutnik przerwy",
                 autoStart: "Rusza sam",
@@ -1822,6 +1850,10 @@
                 return `${n} ćwiczenia`;
               return `${n} ćwiczeń`;
             }
+
+            // "averaged over 5 exercises" / "średnio z 5 ćwiczeń" (after "z" Polish wants the genitive)
+            const exercisesOf = (n) =>
+              lang === "en" ? exercisesWord(n) : `${n} ${n === 1 ? "ćwiczenia" : "ćwiczeń"}`;
 
             // Only the word: the number is shown big above it.
             function workoutsWord(n) {
@@ -2054,7 +2086,7 @@
             </div>`;
               } else {
                 timerEl.innerHTML = `
-            <button class="open" data-act="timer-open"><span class="time-s">${clock(timeLeft())}</span><span class="cap">${[caption, t.sub].filter(Boolean).map(esc).join("<br>")}</span></button>
+            <button class="open" data-act="timer-open"><span class="time-s">${clock(timeLeft())}</span><span class="cap">${esc(caption)}${t.sub ? `<small>${esc(t.sub)}</small>` : ""}</span></button>
             <button class="play" data-act="${playAct}" aria-label="${running ? L("pause") : L("startBtn")}">${running ? "❚❚" : "▶"}</button>
             <button class="x" data-act="timer-close" aria-label="${L("done")}">×</button>`;
               }
@@ -2560,8 +2592,35 @@
               }
               return [...weeks.values()]
                 .sort((a, b) => a.week - b.week)
-                .map((p) => ({ ...p, value: isLb() ? p.top.w * LB : p.top.w }));
+                .map((p) => ({
+                  ...p,
+                  value: isLb() ? p.top.w * LB : p.top.w,
+                  max: p.top.w * (1 + p.top.r / 30),
+                }));
             }
+
+            // Strength change in % against each exercise's first week, from the estimated max
+            // (weight × (1 + reps / 30)), so 60 × 7 and 62,5 × 5 compare fairly.
+            const pctOf = (series, p) => (p.max / series[0].max - 1) * 100;
+
+            // Total: for every week, the average of each exercise's latest change so far.
+            function totalSeries(names) {
+              const all = names.map(weeklySeries).filter((x) => x.length);
+              const weeks = [...new Set(all.flatMap((x) => x.map((p) => p.week)))].sort((a, b) => a - b);
+              return weeks.map((week) => {
+                const now = [];
+                for (const x of all) {
+                  const p = x.filter((q) => q.week <= week).at(-1);
+                  if (p) now.push(pctOf(x, p));
+                }
+                return { week, value: now.reduce((a, b) => a + b, 0) / now.length };
+              });
+            }
+
+            const pct = (v) => {
+              const n = Math.round(v);
+              return `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}%`;
+            };
 
             function pastList(finished) {
               return `<p class="label">${L("past")}</p>
@@ -2606,22 +2665,34 @@
                 }`;
                 return;
               }
-              const recent = finished
-                .at(-1)
-                ?.ex.find((e) => e.sets.some((x) => x.done))
-                ?.name.trim();
-              const name = names.includes(nav.exercise)
-                ? nav.exercise
-                : names.includes(recent)
-                  ? recent
-                  : names[0];
+              // Total comes first and is the default; a single exercise is picked from the list
+              if (!names.includes(nav.exercise)) {
+                const pts = totalSeries(names);
+                const each = names
+                  .map((n) => {
+                    const x = weeklySeries(n);
+                    return { n, v: pctOf(x, x.at(-1)) };
+                  })
+                  .sort((a, b) => b.v - a.v);
+                app.innerHTML = `<h1>${L("progress")}</h1>${counts}
+          <select class="picker" data-f="progress-ex" aria-label="${L("exercise")}"><option value="" selected>${L("total")}</option>${names.map((n) => `<option>${esc(n)}</option>`).join("")}</select>
+          <p class="headline">${pct(pts.at(-1).value)}</p>
+          <p class="meta">${pts.length > 1 ? L("totalMeta", exercisesOf(names.length)) : L("totalOne")}</p>
+          <div class="chart" id="chart"></div>
+          <p class="label">${L("byExercise")}</p>
+          <div class="list">${each.map((x) => `<button class="chev" data-act="progress-pick" data-name="${esc(x.n)}"><span class="grow">${esc(x.n)}</span><span class="sub">${pct(x.v)}</span></button>`).join("")}</div>
+          ${pastList(finished)}`;
+                drawChart(document.getElementById("chart"), pts, true);
+                return;
+              }
+              const name = nav.exercise;
               const pts = weeklySeries(name);
               const latest = pts[pts.length - 1];
               const diff = latest.value - pts[0].value;
               const sign = diff > 0 ? "+" : diff < 0 ? "−" : "±";
 
               app.innerHTML = `<h1>${L("progress")}</h1>${counts}
-          <select class="picker" data-f="progress-ex" aria-label="${L("exercise")}">${names.map((n) => `<option ${n === name ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+          <select class="picker" data-f="progress-ex" aria-label="${L("exercise")}"><option value="">${L("total")}</option>${names.map((n) => `<option ${n === name ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
           <p class="headline">${showW(latest.top.w)} ${unit()} × ${latest.top.r}</p>
           <p class="meta">${pts.length > 1 ? L("bestWeek", `${sign}${kg(Math.round(Math.abs(diff) * 10) / 10)} ${unit()}`, shortDate(pts[0].week)) : L("bestOne")}</p>
           <div class="chart" id="chart"></div>
@@ -2635,7 +2706,8 @@
                 month: "short",
               });
 
-            function drawChart(box, pts) {
+            // percent: the Total chart, in % instead of weight
+            function drawChart(box, pts, percent) {
               const W = box.clientWidth - 16 || 340;
               const H = 180;
               const pad = { l: 44, r: 12, t: 20, b: 26 };
@@ -2650,8 +2722,10 @@
               let y0 = Math.min(...ys),
                 y1 = Math.max(...ys);
               const span = y1 - y0 || Math.max(5, y1 * 0.1);
-              const step = isLb() ? 5 : KG_STEP;
-              y0 = Math.max(0, Math.floor((y0 - span * 0.25) / step) * step);
+              const step = percent ? 5 : isLb() ? 5 : KG_STEP;
+              y0 = Math.floor((y0 - span * 0.25) / step) * step;
+              // weights never go below 0, and neither does a Total that never dropped
+              if (!percent || (Math.min(...ys) >= 0 && Math.max(...ys) > 0)) y0 = Math.max(0, y0);
               y1 = Math.ceil((y1 + span * 0.25) / step) * step;
               const X = (v) => pad.l + ((v - x0) / (x1 - x0)) * (W - pad.l - pad.r);
               const Y = (v) =>
@@ -2667,7 +2741,7 @@
                 )
                 .join("");
               box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${L("progress")}">
-            ${ticks.map((t) => `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${Y(t)}" y2="${Y(t)}"/><text class="axis" x="${pad.l - 8}" y="${Y(t) + 4}" text-anchor="end">${kg(t)}</text>`).join("")}
+            ${ticks.map((t) => `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${Y(t)}" y2="${Y(t)}"/><text class="axis" x="${pad.l - 8}" y="${Y(t) + 4}" text-anchor="end">${percent ? `${t < 0 ? `−${-t}` : t}%` : kg(t)}</text>`).join("")}
             <text class="axis" x="${X(pts[0].week)}" y="${H - 6}" text-anchor="start">${short(pts[0].week)}</text>
             ${pts.length > 1 ? `<text class="axis" x="${X(pts[pts.length - 1].week)}" y="${H - 6}" text-anchor="end">${short(pts[pts.length - 1].week)}</text>` : ""}
             <line id="cross" x1="0" x2="0" y1="${pad.t - 6}" y2="${H - pad.b}" stroke="#8e8e93" stroke-width="1" visibility="hidden"/>
@@ -2692,7 +2766,7 @@
                 cross.setAttribute("x2", cx);
                 cross.setAttribute("visibility", "visible");
                 tip.hidden = false;
-                tip.innerHTML = `${L("weekOf", short(best.week))}<br><b>${showW(best.top.w)} ${unit()} × ${best.top.r}</b>`;
+                tip.innerHTML = `${L("weekOf", short(best.week))}<br><b>${percent ? pct(best.value) : `${showW(best.top.w)} ${unit()} × ${best.top.r}`}</b>`;
                 const px = cx * (r.width / W);
                 tip.style.left = Math.min(Math.max(px, 60), r.width - 60) + "px";
                 tip.style.top = "-8px";
@@ -2709,7 +2783,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 30;
+            const VERSION = 31;
 
             function renderSettings() {
               const row = (k) =>
@@ -2959,6 +3033,9 @@
               "pick-cancel"() {
                 nav.pick = false;
                 render();
+              },
+              "progress-pick"(el) {
+                go("progress", null, null, { exercise: el.dataset.name });
               },
               "open-history"(el) {
                 go("progress", "history", el.dataset.id);
