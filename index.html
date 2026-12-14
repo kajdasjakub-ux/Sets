@@ -1421,8 +1421,15 @@
             const isLb = () => S?.settings.unit === "lb";
             const unit = () => (isLb() ? "lb" : "kg");
             const weightStep = () => (isLb() ? 5 / LB : KG_STEP);
-            const showW = (n) =>
-              n == null || n === "" ? "" : kg(isLb() ? Math.round(n * LB * 10) / 10 : n);
+            // In lb a weight logged in kg shows as whole pounds (50 kg is 110 lb, not 110,2);
+            // a half pound typed in lb stays as typed.
+            const showW = (n) => {
+              if (n == null || n === "") return "";
+              if (!isLb()) return kg(n);
+              const lb = n * LB;
+              const half = Math.round(lb * 2) / 2;
+              return kg(Math.abs(lb - half) < 0.01 ? half : Math.round(lb));
+            };
             // one step up; in lb that means the next multiple of 5
             const nextWeight = (n) =>
               isLb() ? ((Math.floor((n * LB + 0.05) / 5) + 1) * 5) / LB : n + KG_STEP;
@@ -2783,7 +2790,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 31;
+            const VERSION = 32;
 
             function renderSettings() {
               const row = (k) =>
