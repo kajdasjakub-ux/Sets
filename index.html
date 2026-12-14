@@ -235,6 +235,16 @@
       .link {
         color: var(--accent);
       }
+      .center .link,
+      .cardio .go {
+        padding: 11px 12px;
+        margin: -11px -12px;
+      }
+      /* the list starts 8 px below, so this one reaches further up instead */
+      .label-row .link {
+        padding: 11px 12px 8px;
+        margin: -11px -12px -8px;
+      }
       .link.quiet {
         color: var(--muted);
         font-size: 16px;
@@ -352,13 +362,15 @@
 
       select.day {
         flex: 1;
-        padding: 4px 0;
+        padding: 12px 0;
+        margin: -8px 0;
       }
       .h2-input {
         font-size: 23px;
         font-weight: 700;
         width: 100%;
-        padding: 0;
+        padding: 6px 0;
+        margin: -6px 0;
       }
       .faint {
         color: var(--faint);
@@ -376,7 +388,12 @@
         text-align: center;
         background: var(--raised);
         border-radius: 10px;
-        height: 40px;
+        /* looks 40 px tall, takes a 44 px tap */
+        height: 44px;
+        border: 2px solid transparent;
+        border-width: 2px 0;
+        background-clip: padding-box;
+        margin: -2px 0;
         font-variant-numeric: tabular-nums;
       }
 
@@ -398,6 +415,12 @@
         border-radius: 50%;
         background: #fff;
         transition: transform 0.18s;
+      }
+      /* 47 px tall to tap, still 31 px to look at */
+      .toggle::before {
+        content: "";
+        position: absolute;
+        inset: -8px -4px;
       }
       .toggle.on {
         background: var(--accent);
@@ -462,6 +485,10 @@
         align-items: center;
         justify-content: center;
         gap: 3px;
+      }
+      .step label,
+      .step input {
+        align-self: stretch;
       }
       .step input {
         width: 54px;
@@ -844,8 +871,12 @@
       .onboard .link {
         display: block;
         width: 100%;
-        margin-top: 24px;
+        padding: 10px 0;
+        margin-top: 4px;
         text-align: center;
+      }
+      .onboard .primary + .link {
+        margin-top: 14px;
       }
 
       .sheet {
@@ -2645,7 +2676,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 23;
+            const VERSION = 24;
 
             function renderSettings() {
               const row = (k) =>
