@@ -1018,12 +1018,25 @@
         display: none;
       }
 
+      /* laid out like Today: the name in the middle, the buttons down by the thumb */
       .onboard {
-        padding-top: 10vh;
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
+      }
+      .onboard .hello {
+        margin: auto 0;
+        padding: 24px 0;
+        text-align: center;
+      }
+      .onboard h1 {
+        font-size: 40px;
       }
       .onboard p {
         color: var(--muted);
-        margin: 12px 0 32px;
+        margin: 12px auto 0;
+        max-width: 300px;
+        line-height: 1.4;
       }
       .onboard .link {
         display: block;
@@ -1033,7 +1046,7 @@
         text-align: center;
       }
       .onboard .primary + .link {
-        margin-top: 14px;
+        margin-top: 12px;
       }
 
       .sheet {
@@ -2359,14 +2372,15 @@
 
             function renderOnboarding() {
               tabsEl.hidden = true;
-              app.innerHTML = `<div class="topbar"><span></span>${langButton()}</div>
-          <div class="onboard">
-            <h1>Sets</h1>
-            <p>${L("obIntro")}</p>
-            <button class="primary" data-act="ob-sample">${L("obSample")}</button>
-            <button class="link" data-act="ob-ready">${L("obReady")}</button>
-            <button class="link" data-act="ob-empty">${L("obEmpty")}</button>
-            <button class="link" data-act="import">${L("obFile")}</button>
+              app.innerHTML = `<div class="onboard">
+            <div class="topbar"><span></span>${langButton()}</div>
+            <div class="hello"><h1>Sets</h1><p>${L("obIntro")}</p></div>
+            <div class="actions">
+              <button class="primary" data-act="ob-sample">${L("obSample")}</button>
+              <button class="link" data-act="ob-ready">${L("obReady")}</button>
+              <button class="link" data-act="ob-empty">${L("obEmpty")}</button>
+              <button class="link" data-act="import">${L("obFile")}</button>
+            </div>
           </div>`;
             }
 
