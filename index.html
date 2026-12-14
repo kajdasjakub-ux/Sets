@@ -33,7 +33,14 @@
         --accent: #ffd60a;
         --danger: #ff453a;
         --safe-b: env(safe-area-inset-bottom, 0px);
-        --tabs-h: calc(66px + var(--safe-b));
+        /* the tab bar floats this far above the screen's bottom edge */
+        --dock-b: max(12px, calc(var(--safe-b) - 8px));
+        --tabs-h: calc(64px + var(--dock-b));
+        --glass: rgba(30, 30, 32, 0.7);
+        --glass-edge:
+          inset 0 0.5px 0 rgba(255, 255, 255, 0.24),
+          inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+          0 8px 24px rgba(0, 0, 0, 0.5);
       }
 
       * {
@@ -106,16 +113,15 @@
         top: 0;
         left: 0;
         right: 0;
-        bottom: var(--tabs-h);
+        bottom: 0;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
         overscroll-behavior: contain;
         padding: calc(env(safe-area-inset-top, 0px) + 24px)
-          max(20px, calc(50% - 260px)) 120px;
+          max(20px, calc(50% - 260px)) calc(var(--tabs-h) + 120px);
       }
       body.working #app,
       body.start #app {
-        bottom: 0;
         padding-bottom: calc(var(--safe-b) + 120px);
       }
 
@@ -500,9 +506,10 @@
         left: max(16px, calc(50% - 264px));
         right: max(16px, calc(50% - 264px));
         bottom: calc(var(--tabs-h) + 10px);
-        background: rgba(44, 44, 46, 0.92);
-        -webkit-backdrop-filter: blur(20px);
-        backdrop-filter: blur(20px);
+        background: var(--glass);
+        -webkit-backdrop-filter: blur(24px) saturate(180%);
+        backdrop-filter: blur(24px) saturate(180%);
+        box-shadow: var(--glass-edge);
         border-radius: 32px;
         padding: 8px 10px 8px 22px;
         display: flex;
@@ -655,28 +662,55 @@
 
       #tabs {
         position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        height: var(--tabs-h);
-        padding: 6px max(8px, calc(50% - 280px)) var(--safe-b);
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        background: #0c0c0d;
-        border-top: 0.5px solid var(--line);
+        left: max(16px, calc(50% - 264px));
+        right: max(16px, calc(50% - 264px));
+        bottom: var(--dock-b);
+        height: 64px;
+        border-radius: 32px;
+        background: var(--glass);
+        -webkit-backdrop-filter: blur(24px) saturate(180%);
+        backdrop-filter: blur(24px) saturate(180%);
+        box-shadow: var(--glass-edge);
         z-index: 2;
       }
       #tabs[hidden] {
         display: none;
       }
+      #tabs .tab-row {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        padding: 0 4px;
+      }
+      /* the capsule behind the open tab; with Liquid Glass on it turns into a glass drop
+         drawn over the icons, so it has to sit above them */
+      #tabs .bead {
+        position: absolute;
+        top: 4px;
+        height: 56px;
+        border-radius: 28px;
+        background: rgba(255, 255, 255, 0.1);
+        pointer-events: none;
+        transition:
+          left 0.45s cubic-bezier(0.3, 1.35, 0.5, 1),
+          width 0.45s cubic-bezier(0.3, 1.35, 0.5, 1);
+      }
+      #tabs.lg .bead {
+        background: none;
+        z-index: 1;
+      }
       #tabs button {
+        position: relative;
+        z-index: 1;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 4px;
-        height: 54px;
-        font-size: 12px;
+        gap: 3px;
+        height: 64px;
+        font-size: 11px;
+        font-weight: 500;
         color: var(--muted);
         white-space: nowrap;
       }
@@ -770,7 +804,10 @@
         z-index: 5;
       }
       .sheet-card {
-        background: var(--raised);
+        background: rgba(44, 44, 46, 0.86);
+        -webkit-backdrop-filter: blur(30px) saturate(180%);
+        backdrop-filter: blur(30px) saturate(180%);
+        box-shadow: var(--glass-edge);
         border-radius: 16px;
         width: min(320px, 100%);
         overflow: hidden;
@@ -800,6 +837,17 @@
         font-weight: 600;
       }
 
+      body.flat #tabs,
+      body.flat #timer.bar,
+      body.flat .sheet-card {
+        background: var(--raised);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+      body.flat #tabs {
+        background: var(--group);
+      }
+
       .shake {
         animation: shake 0.3s;
       }
@@ -815,7 +863,8 @@
         .shake {
           animation: none;
         }
-        .toggle::after {
+        .toggle::after,
+        #tabs .bead {
           transition: none;
         }
       }
@@ -826,6 +875,258 @@
     <div id="timer" hidden></div>
     <nav id="tabs" hidden></nav>
     <datalist id="exercise-names"></datalist>
+    <!-- LiquidGlass 1.0.3, github.com/ybouane/liquidglass, MIT license, with html-to-image
+         (github.com/bubkoo/html-to-image, MIT). One change: the snapshot behind the glass is
+         filled with the root's data-fill colour instead of white. -->
+    <script>
+"use strict";var LiquidGlassLib=(()=>{var $=Object.defineProperty;var Pe=Object.getOwnPropertyDescriptor;var De=Object.getOwnPropertyNames;var Fe=Object.prototype.hasOwnProperty;var Ae=(n,e)=>{for(var t in e)$(n,t,{get:e[t],enumerable:!0})},Ue=(n,e,t,r)=>{if(e&&typeof e=="object"||typeof e=="function")for(let i of De(e))!Fe.call(n,i)&&i!==t&&$(n,i,{get:()=>e[i],enumerable:!(r=Pe(e,i))||r.enumerable});return n};var Be=n=>Ue($({},"__esModule",{value:!0}),n);var Rt={};Ae(Rt,{DEFAULTS:()=>k,LiquidGlass:()=>q,invalidateFontEmbedCache:()=>Ce});var k={blurAmount:0,refraction:.69,chromAberration:.05,edgeHighlight:.05,specular:0,fresnel:1,distortion:0,cornerRadius:65,zRadius:40,opacity:1,saturation:0,tintStrength:0,brightness:0,shadowOpacity:.3,shadowSpread:10,shadowOffsetY:1,floating:!1,button:!1,bevelMode:0},se=6,p=20;function ie(n,e){if(n.match(/^[a-z]+:\/\//i))return n;if(n.match(/^\/\//))return window.location.protocol+n;if(n.match(/^[a-z]+:/i))return n;let t=document.implementation.createHTMLDocument(),r=t.createElement("base"),i=t.createElement("a");return t.head.appendChild(r),t.body.appendChild(i),e&&(r.href=e),i.href=n,i.href}var ae=(()=>{let n=0,e=()=>`0000${(Math.random()*36**4<<0).toString(36)}`.slice(-4);return()=>(n+=1,`u${e()}${n}`)})();function y(n){let e=[];for(let t=0,r=n.length;t<r;t++)e.push(n[t]);return e}var C=null;function I(n={}){return C||(n.includeStyleProperties?(C=n.includeStyleProperties,C):(C=y(window.getComputedStyle(document.documentElement)),C))}function H(n,e){let r=(n.ownerDocument.defaultView||window).getComputedStyle(n).getPropertyValue(e);return r?parseFloat(r.replace("px","")):0}function ke(n){let e=H(n,"border-left-width"),t=H(n,"border-right-width");return n.clientWidth+e+t}function He(n){let e=H(n,"border-top-width"),t=H(n,"border-bottom-width");return n.clientHeight+e+t}function V(n,e={}){let t=e.width||ke(n),r=e.height||He(n);return{width:t,height:r}}function oe(){let n,e;try{e=process}catch{}let t=e&&e.env?e.env.devicePixelRatio:null;return t&&(n=parseInt(t,10),Number.isNaN(n)&&(n=1)),n||window.devicePixelRatio||1}var v=16384;function le(n){(n.width>v||n.height>v)&&(n.width>v&&n.height>v?n.width>n.height?(n.height*=v/n.width,n.width=v):(n.width*=v/n.height,n.height=v):n.width>v?(n.height*=v/n.width,n.width=v):(n.width*=v/n.height,n.height=v))}function T(n){return new Promise((e,t)=>{let r=new Image;r.onload=()=>{r.decode().then(()=>{requestAnimationFrame(()=>e(r))})},r.onerror=t,r.crossOrigin="anonymous",r.decoding="async",r.src=n})}async function Ie(n){return Promise.resolve().then(()=>new XMLSerializer().serializeToString(n)).then(encodeURIComponent).then(e=>`data:image/svg+xml;charset=utf-8,${e}`)}async function ce(n,e,t){let r="http://www.w3.org/2000/svg",i=document.createElementNS(r,"svg"),s=document.createElementNS(r,"foreignObject");return i.setAttribute("width",`${e}`),i.setAttribute("height",`${t}`),i.setAttribute("viewBox",`0 0 ${e} ${t}`),s.setAttribute("width","100%"),s.setAttribute("height","100%"),s.setAttribute("x","0"),s.setAttribute("y","0"),s.setAttribute("externalResourcesRequired","true"),i.appendChild(s),s.appendChild(n),Ie(i)}var g=(n,e)=>{if(n instanceof e)return!0;let t=Object.getPrototypeOf(n);return t===null?!1:t.constructor.name===e.name||g(t,e)};function Ge(n){let e=n.getPropertyValue("content");return`${n.cssText} content: '${e.replace(/'|"/g,"")}';`}function Oe(n,e){return I(e).map(t=>{let r=n.getPropertyValue(t),i=n.getPropertyPriority(t);return`${t}: ${r}${i?" !important":""};`}).join(" ")}function ze(n,e,t,r){let i=`.${n}:${e}`,s=t.cssText?Ge(t):Oe(t,r);return document.createTextNode(`${i}{${s}}`)}function ue(n,e,t,r){let i=window.getComputedStyle(n,t),s=i.getPropertyValue("content");if(s===""||s==="none")return;let o=ae();try{e.className=`${e.className} ${o}`}catch{return}let a=document.createElement("style");a.appendChild(ze(o,t,i,r)),e.appendChild(a)}function he(n,e,t){ue(n,e,":before",t),ue(n,e,":after",t)}var fe="application/font-woff",de="image/jpeg",We={woff:fe,woff2:fe,ttf:"application/font-truetype",eot:"application/vnd.ms-fontobject",png:"image/png",jpg:de,jpeg:de,gif:"image/gif",tiff:"image/tiff",svg:"image/svg+xml",webp:"image/webp"};function qe(n){let e=/\.([^./]*?)$/g.exec(n);return e?e[1]:""}function R(n){let e=qe(n).toLowerCase();return We[e]||""}function $e(n){return n.split(/,/)[1]}function F(n){return n.search(/^(data:)/)!==-1}function N(n,e){return`data:${e};base64,${n}`}async function Y(n,e,t){let r=await fetch(n,e);if(r.status===404)throw new Error(`Resource "${r.url}" not found`);let i=await r.blob();return new Promise((s,o)=>{let a=new FileReader;a.onerror=o,a.onloadend=()=>{try{s(t({res:r,result:a.result}))}catch(l){o(l)}},a.readAsDataURL(i)})}var X={};function Ve(n,e,t){let r=n.replace(/\?.*/,"");return t&&(r=n),/ttf|otf|eot|woff2?/i.test(r)&&(r=r.replace(/.*\//,"")),e?`[${e}]${r}`:r}async function L(n,e,t){let r=Ve(n,e,t.includeQueryParams);if(X[r]!=null)return X[r];t.cacheBust&&(n+=(/\?/.test(n)?"&":"?")+new Date().getTime());let i;try{let s=await Y(n,t.fetchRequestInit,({res:o,result:a})=>(e||(e=o.headers.get("Content-Type")||""),$e(a)));i=N(s,e)}catch(s){i=t.imagePlaceholder||"";let o=`Failed to fetch resource: ${n}`;s&&(o=typeof s=="string"?s:s.message),o&&console.warn(o)}return X[r]=i,i}async function Xe(n){let e=n.toDataURL();return e==="data:,"?n.cloneNode(!1):T(e)}async function Ne(n,e){if(n.currentSrc){let s=document.createElement("canvas"),o=s.getContext("2d");s.width=n.clientWidth,s.height=n.clientHeight,o?.drawImage(n,0,0,s.width,s.height);let a=s.toDataURL();return T(a)}let t=n.poster,r=R(t),i=await L(t,r,e);return T(i)}async function Ye(n,e){var t;try{if(!((t=n?.contentDocument)===null||t===void 0)&&t.body)return await A(n.contentDocument.body,e,!0)}catch{}return n.cloneNode(!1)}async function je(n,e){return g(n,HTMLCanvasElement)?Xe(n):g(n,HTMLVideoElement)?Ne(n,e):g(n,HTMLIFrameElement)?Ye(n,e):n.cloneNode(me(n))}var Ke=n=>n.tagName!=null&&n.tagName.toUpperCase()==="SLOT",me=n=>n.tagName!=null&&n.tagName.toUpperCase()==="SVG";async function Qe(n,e,t){var r,i;if(me(e))return e;let s=[];return Ke(n)&&n.assignedNodes?s=y(n.assignedNodes()):g(n,HTMLIFrameElement)&&(!((r=n.contentDocument)===null||r===void 0)&&r.body)?s=y(n.contentDocument.body.childNodes):s=y(((i=n.shadowRoot)!==null&&i!==void 0?i:n).childNodes),s.length===0||g(n,HTMLVideoElement)||await s.reduce((o,a)=>o.then(()=>A(a,t)).then(l=>{l&&e.appendChild(l)}),Promise.resolve()),e}function Je(n,e,t){let r=e.style;if(!r)return;let i=window.getComputedStyle(n);i.cssText?(r.cssText=i.cssText,r.transformOrigin=i.transformOrigin):I(t).forEach(s=>{let o=i.getPropertyValue(s);g(n,HTMLIFrameElement)&&s==="display"&&o==="inline"&&(o="block"),s==="d"&&e.getAttribute("d")&&(o=`path(${e.getAttribute("d")})`),r.setProperty(s,o,i.getPropertyPriority(s))})}function Ze(n,e){g(n,HTMLTextAreaElement)&&(e.innerHTML=n.value),g(n,HTMLInputElement)&&e.setAttribute("value",n.value)}function et(n,e){if(g(n,HTMLSelectElement)){let r=Array.from(e.children).find(i=>n.value===i.getAttribute("value"));r&&r.setAttribute("selected","")}}function tt(n,e,t){return g(e,Element)&&(Je(n,e,t),he(n,e,t),Ze(n,e),et(n,e)),e}async function rt(n,e){let t=n.querySelectorAll?n.querySelectorAll("use"):[];if(t.length===0)return n;let r={};for(let s=0;s<t.length;s++){let a=t[s].getAttribute("xlink:href");if(a){let l=n.querySelector(a),c=document.querySelector(a);!l&&c&&!r[a]&&(r[a]=await A(c,e,!0))}}let i=Object.values(r);if(i.length){let s="http://www.w3.org/1999/xhtml",o=document.createElementNS(s,"svg");o.setAttribute("xmlns",s),o.style.position="absolute",o.style.width="0",o.style.height="0",o.style.overflow="hidden",o.style.display="none";let a=document.createElementNS(s,"defs");o.appendChild(a);for(let l=0;l<i.length;l++)a.appendChild(i[l]);n.appendChild(o)}return n}async function A(n,e,t){return!t&&e.filter&&!e.filter(n)?null:Promise.resolve(n).then(r=>je(r,e)).then(r=>Qe(n,r,e)).then(r=>tt(n,r,e)).then(r=>rt(r,e))}var ge=/url\((['"]?)([^'"]+?)\1\)/g,nt=/url\([^)]+\)\s*format\((["']?)([^"']+)\1\)/g,st=/src:\s*(?:url\([^)]+\)\s*format\([^)]+\)[,;]\s*)+/g;function it(n){let e=n.replace(/([.*+?^${}()|\[\]\/\\])/g,"\\$1");return new RegExp(`(url\\(['"]?)(${e})(['"]?\\))`,"g")}function at(n){let e=[];return n.replace(ge,(t,r,i)=>(e.push(i),t)),e.filter(t=>!F(t))}async function ot(n,e,t,r,i){try{let s=t?ie(e,t):e,o=R(e),a;if(i){let l=await i(s);a=N(l,o)}else a=await L(s,o,r);return n.replace(it(e),`$1${a}$3`)}catch{}return n}function lt(n,{preferredFontFormat:e}){return e?n.replace(st,t=>{for(;;){let[r,,i]=nt.exec(t)||[];if(!i)return"";if(i===e)return`src: ${r};`}}):n}function j(n){return n.search(ge)!==-1}async function G(n,e,t){if(!j(n))return n;let r=lt(n,t);return at(r).reduce((s,o)=>s.then(a=>ot(a,o,e,t)),Promise.resolve(r))}async function M(n,e,t){var r;let i=(r=e.style)===null||r===void 0?void 0:r.getPropertyValue(n);if(i){let s=await G(i,null,t);return e.style.setProperty(n,s,e.style.getPropertyPriority(n)),!0}return!1}async function ct(n,e){await M("background",n,e)||await M("background-image",n,e),await M("mask",n,e)||await M("-webkit-mask",n,e)||await M("mask-image",n,e)||await M("-webkit-mask-image",n,e)}async function ut(n,e){let t=g(n,HTMLImageElement);if(!(t&&!F(n.src))&&!(g(n,SVGImageElement)&&!F(n.href.baseVal)))return;let r=t?n.src:n.href.baseVal,i=await L(r,R(r),e);await new Promise((s,o)=>{n.onload=s,n.onerror=e.onImageErrorHandler?(...l)=>{try{s(e.onImageErrorHandler(...l))}catch(c){o(c)}}:o;let a=n;a.decode&&(a.decode=s),a.loading==="lazy"&&(a.loading="eager"),t?(n.srcset="",n.src=i):n.href.baseVal=i})}async function ht(n,e){let r=y(n.childNodes).map(i=>K(i,e));await Promise.all(r).then(()=>n)}async function K(n,e){g(n,Element)&&(await ct(n,e),await ut(n,e),await ht(n,e))}function pe(n,e){let{style:t}=n;e.backgroundColor&&(t.backgroundColor=e.backgroundColor),e.width&&(t.width=`${e.width}px`),e.height&&(t.height=`${e.height}px`);let r=e.style;return r!=null&&Object.keys(r).forEach(i=>{t[i]=r[i]}),n}var _e={};async function ve(n){let e=_e[n];if(e!=null)return e;let r=await(await fetch(n)).text();return e={url:n,cssText:r},_e[n]=e,e}async function be(n,e){let t=n.cssText,r=/url\(["']?([^"')]+)["']?\)/g,s=(t.match(/url\([^)]+\)/g)||[]).map(async o=>{let a=o.replace(r,"$1");return a.startsWith("https://")||(a=new URL(a,n.url).href),Y(a,e.fetchRequestInit,({result:l})=>(t=t.replace(o,`url(${l})`),[o,l]))});return Promise.all(s).then(()=>t)}function ye(n){if(n==null)return[];let e=[],t=/(\/\*[\s\S]*?\*\/)/gi,r=n.replace(t,""),i=new RegExp("((@.*?keyframes [\\s\\S]*?){([\\s\\S]*?}\\s*?)})","gi");for(;;){let l=i.exec(r);if(l===null)break;e.push(l[0])}r=r.replace(i,"");let s=/@import[\s\S]*?url\([^)]*\)[\s\S]*?;/gi,o="((\\s*?(?:\\/\\*[\\s\\S]*?\\*\\/)?\\s*?@media[\\s\\S]*?){([\\s\\S]*?)}\\s*?})|(([\\s\\S]*?){([\\s\\S]*?)})",a=new RegExp(o,"gi");for(;;){let l=s.exec(r);if(l===null){if(l=a.exec(r),l===null)break;s.lastIndex=a.lastIndex}else a.lastIndex=s.lastIndex;e.push(l[0])}return e}async function ft(n,e){let t=[],r=[];return n.forEach(i=>{if("cssRules"in i)try{y(i.cssRules||[]).forEach((s,o)=>{if(s.type===CSSRule.IMPORT_RULE){let a=o+1,l=s.href,c=ve(l).then(u=>be(u,e)).then(u=>ye(u).forEach(f=>{try{i.insertRule(f,f.startsWith("@import")?a+=1:i.cssRules.length)}catch(d){console.error("Error inserting rule from remote css",{rule:f,error:d})}})).catch(u=>{console.error("Error loading remote css",u.toString())});r.push(c)}})}catch(s){let o=n.find(a=>a.href==null)||document.styleSheets[0];i.href!=null&&r.push(ve(i.href).then(a=>be(a,e)).then(a=>ye(a).forEach(l=>{o.insertRule(l,o.cssRules.length)})).catch(a=>{console.error("Error loading remote stylesheet",a)})),console.error("Error inlining remote css file",s)}}),Promise.all(r).then(()=>(n.forEach(i=>{if("cssRules"in i)try{y(i.cssRules||[]).forEach(s=>{t.push(s)})}catch(s){console.error(`Error while reading CSS rules from ${i.href}`,s)}}),t))}function dt(n){return n.filter(e=>e.type===CSSRule.FONT_FACE_RULE).filter(e=>j(e.style.getPropertyValue("src")))}async function mt(n,e){if(n.ownerDocument==null)throw new Error("Provided element is not within a Document");let t=y(n.ownerDocument.styleSheets),r=await ft(t,e);return dt(r)}function xe(n){return n.trim().replace(/["']/g,"")}function gt(n){let e=new Set;function t(r){(r.style.fontFamily||getComputedStyle(r).fontFamily).split(",").forEach(s=>{e.add(xe(s))}),Array.from(r.children).forEach(s=>{s instanceof HTMLElement&&t(s)})}return t(n),e}async function we(n,e){let t=await mt(n,e),r=gt(n);return(await Promise.all(t.filter(s=>r.has(xe(s.style.fontFamily))).map(s=>{let o=s.parentStyleSheet?s.parentStyleSheet.href:null;return G(s.cssText,o,e)}))).join(`
+`)}async function Se(n,e){let t=e.fontEmbedCSS!=null?e.fontEmbedCSS:e.skipFonts?null:await we(n,e);if(t){let r=document.createElement("style"),i=document.createTextNode(t);r.appendChild(i),n.firstChild?n.insertBefore(r,n.firstChild):n.appendChild(r)}}async function pt(n,e={}){let{width:t,height:r}=V(n,e),i=await A(n,e,!0);return await Se(i,e),await K(i,e),pe(i,e),await ce(i,t,r)}async function Q(n,e={}){let{width:t,height:r}=V(n,e),i=await pt(n,e),s=await T(i),o=document.createElement("canvas"),a=o.getContext("2d"),l=e.pixelRatio||oe(),c=e.canvasWidth||t,u=e.canvasHeight||r;return o.width=c*l,o.height=u*l,e.skipAutoScale||le(o),o.style.width=`${c}`,o.style.height=`${u}`,e.backgroundColor&&(a.fillStyle=e.backgroundColor,a.fillRect(0,0,o.width,o.height)),a.drawImage(s,0,0,o.width,o.height),o}var O=null;function Ce(){O=null}function Ee(n){let e=n.match(/font-family\s*:\s*(['"]?)([^;'"]+)\1/i);return e?e[2].trim():""}function _t(n){let e=n.match(/font-weight\s*:\s*([^;]+)/i);return e?e[1].trim():"400"}function vt(n){let e=n.match(/font-style\s*:\s*([^;]+)/i);return e?e[1].trim():"normal"}function bt(n){let e=n.match(/unicode-range\s*:\s*([^;]+)/i);if(!e)return null;let t=[];for(let r of e[1].split(",")){let s=r.trim().match(/U\+([0-9A-Fa-f]+)(?:-([0-9A-Fa-f]+))?/);if(!s)continue;let o=parseInt(s[1],16),a=s[2]?parseInt(s[2],16):o;t.push([o,a])}return t.length>0?t:null}function yt(n,e){let t=n.split(/\s+/).map(Number),r=Number(e)||400;return t.length>=2?r>=t[0]&&r<=t[1]:t[0]===r}function xt(n,e){for(let t=0;t<n.length;t++){let r=n.codePointAt(t);for(let[i,s]of e)if(r>=i&&r<=s)return!0;r>65535&&t++}return!1}function wt(n){let e=new Map,t=[];function r(i){if(i.nodeType===3){let s=i.textContent||"";if(s.trim()==="")return;let o=i.parentElement;if(!o)return;let a=getComputedStyle(o),l=a.fontWeight,c=a.fontStyle;for(let u of a.fontFamily.split(",")){let f=u.replace(/['"]/g,"").trim().toLowerCase(),d=`${f}|${l}|${c}`,h=e.get(d);h!==void 0?t[h].text+=s:(e.set(d,t.length),t.push({family:f,weight:l,style:c,text:s}))}}else if(i.nodeType===1){let s=i;for(let o=0;o<s.childNodes.length;o++)r(s.childNodes[o])}}return r(n),t}function St(n,e){let t=wt(e);return t.length===0?[]:n.filter(r=>{let i=t.filter(s=>s.family!==r.family?!1:(r.style===s.style||r.style==="normal"&&s.style==="normal")&&yt(r.weight,s.weight));return!(i.length===0||r.unicodeRanges&&!i.some(o=>o.text.length>0&&xt(o.text,r.unicodeRanges)))})}async function Et(n){try{let e=await fetch(n);if(!e.ok)return null;let t=await e.blob();return new Promise((r,i)=>{let s=new FileReader;s.onload=()=>r(s.result),s.onerror=i,s.readAsDataURL(t)})}catch{return null}}async function Ct(){let n=[],e=Array.from(document.querySelectorAll('link[rel="stylesheet"]'));for(let s of e)if(s.href)try{let o=await fetch(s.href,{cache:"force-cache"});if(!o.ok)continue;let a=await o.text(),l=new CSSStyleSheet;await l.replace(a);for(let c of l.cssRules)c.type===CSSRule.FONT_FACE_RULE&&n.push(c.cssText)}catch{}for(let s of Array.from(document.styleSheets))if(!s.href)try{for(let o of Array.from(s.cssRules||[]))o.type===CSSRule.FONT_FACE_RULE&&n.push(o.cssText)}catch{}let t=new Set;if(document.fonts)for(let s of document.fonts)s.status==="loaded"&&t.add(s.family.replace(/['"]/g,"").trim().toLowerCase());let r=t.size>0?n.filter(s=>t.has(Ee(s).toLowerCase())):n;return await Promise.all(r.map(async s=>{let o=/url\(\s*['"]?([^'")\s]+)['"]?\s*\)/g,a=Array.from(s.matchAll(o)),l=s;for(let c of a){let u=c[1];if(u.startsWith("data:"))continue;let f=await Et(u);f&&(l=l.replace(c[0],`url(${f})`))}return{css:l,family:Ee(s).toLowerCase(),weight:_t(s),style:vt(s),unicodeRanges:bt(s)}}))}var z=class{constructor(e){this._capturing=new Set;this.onCacheUpdate=null;this._fontBlocks=[];this.root=e,this.cache=new Map,this.dpr=1}async prefetchFontEmbedCSS(){O||(O=Ct()),this._fontBlocks=await O}fontEmbedCSSForElement(e){return this._fontBlocks.length===0?"":St(this._fontBlocks,e).map(r=>r.css).join(`
+`)}resize(e=1){this.dpr=e,this.cache.clear()}async captureElement(e,t=!1){let r=e.getBoundingClientRect(),i=r.width,s=r.height,o=Math.round(i*this.dpr),a=Math.round(s*this.dpr);if(o<=0||a<=0){this.cache.delete(e);return}let l=this.cache.get(e),c=!!l&&l.canvas.width>0&&l.canvas.height>0&&Math.abs(l.w-o)<.5&&Math.abs(l.h-a)<.5;if(!(!t&&c)&&!this._capturing.has(e)&&e.tagName!=="CANVAS"){this._capturing.add(e);try{await this._captureWithHtmlToImage(e,o,a,i,s)}finally{this._capturing.delete(e)}}}drawCachedElement(e,t,r,i,s,o){let a=this.cache.get(e);return a?a.canvas.width<=0||a.canvas.height<=0?(this.cache.delete(e),!1):(t.drawImage(a.canvas,r,i,s,o),!0):!1}async captureToCanvas(e,t,r,i=null){if(t<=0||r<=0)return null;let s=i&&i.length?new Set(i):null;try{return await Q(e,{width:t,height:r,pixelRatio:this.dpr,backgroundColor:void 0,fontEmbedCSS:this.fontEmbedCSSForElement(e),filter:s?a=>!s.has(a):void 0,style:{position:"static",top:"auto",left:"auto",right:"auto",bottom:"auto",transform:"none",margin:"0"}})}catch(o){return console.warn("LiquidGlass: captureToCanvas failed for element:",e,o),null}}invalidateCache(e){this.cache.delete(e)}destroy(){this.cache.clear()}async _captureWithHtmlToImage(e,t,r,i,s){if(!(i<=0||s<=0||t<=0||r<=0))try{let o=await Q(e,{width:i,height:s,pixelRatio:this.dpr,fontEmbedCSS:this.fontEmbedCSSForElement(e)});this.cache.set(e,{canvas:o,w:t,h:r}),this.onCacheUpdate?.(e)}catch(o){console.warn("LiquidGlass: html-to-image capture failed for element:",e,o)}}};var J=`
+attribute vec2 a_pos;
+varying vec2 v_uv;
+void main() {
+	v_uv = a_pos * 0.5 + 0.5;
+	gl_Position = vec4(a_pos, 0.0, 1.0);
+}`,Te=`
+precision mediump float;
+uniform sampler2D u_tex;
+uniform vec2 u_scale;
+uniform vec2 u_offset;
+varying vec2 v_uv;
+void main() {
+	gl_FragColor = texture2D(u_tex, v_uv * u_scale + u_offset);
+}`,Re=`
+precision mediump float;
+uniform sampler2D u_tex;
+uniform vec2 u_dir;
+varying vec2 v_uv;
+void main() {
+	vec4 s  = texture2D(u_tex, v_uv) * 0.227027;
+	s += texture2D(u_tex, v_uv + u_dir * 1.0) * 0.194594;
+	s += texture2D(u_tex, v_uv - u_dir * 1.0) * 0.194594;
+	s += texture2D(u_tex, v_uv + u_dir * 2.0) * 0.121622;
+	s += texture2D(u_tex, v_uv - u_dir * 2.0) * 0.121622;
+	s += texture2D(u_tex, v_uv + u_dir * 3.0) * 0.054054;
+	s += texture2D(u_tex, v_uv - u_dir * 3.0) * 0.054054;
+	s += texture2D(u_tex, v_uv + u_dir * 4.0) * 0.016216;
+	s += texture2D(u_tex, v_uv - u_dir * 4.0) * 0.016216;
+	gl_FragColor = s;
+}`,Le=`
+attribute vec2 a_pos;
+uniform vec2 u_center;   // panel centre in root-pixel coords (top-left origin)
+uniform vec2 u_size;     // panel size in px
+uniform vec2 u_res;      // root element size in px
+uniform float u_pad;     // shadow padding in px
+varying vec2 v_localPx;
+varying vec2 v_screenUV;
+
+void main() {
+	vec2 total = u_size + vec2(u_pad * 2.0);
+	v_localPx = a_pos * total;                       // px from panel centre
+	vec2 px = u_center + a_pos * total;              // screen px (DOM)
+	v_screenUV = vec2(px.x / u_res.x, 1.0 - px.y / u_res.y);
+	vec2 ndc = (px / u_res) * 2.0 - 1.0;
+	ndc.y = -ndc.y;
+	gl_Position = vec4(ndc, 0.0, 1.0);
+}`,Me=`
+precision highp float;
+
+uniform sampler2D u_bgTex;
+uniform sampler2D u_blurTex;
+uniform vec2 u_size;           // panel px
+uniform float u_radius;        // corner radius px
+uniform vec2 u_res;
+
+uniform float u_refract;
+uniform float u_chroma;
+uniform float u_edgeHL;
+uniform float u_spec;
+uniform float u_fresnel;
+uniform float u_distort;
+uniform float u_alpha;
+uniform float u_sat;
+uniform float u_tint;
+uniform float u_zRadius;
+uniform float u_brightness;
+uniform float u_shadowAlpha;
+uniform float u_shadowSpread;
+uniform float u_shadowOffY;
+uniform float u_bevelMode;
+
+varying vec2 v_localPx;
+varying vec2 v_screenUV;
+
+// Rounded-rect signed distance
+float rrSDF(vec2 p, vec2 b, float r) {
+	vec2 q = abs(p) - b + vec2(r);
+	return min(max(q.x, q.y), 0.0) + length(max(q, vec2(0.0))) - r;
+}
+
+// Bevel height field.
+// Both modes use the same half-circle profile (smooth peak at centre,
+// steep at edges).  The difference is in the refraction model:
+//   mode 0 = biconvex pill \u2014 light refracts at both surfaces (entry + exit).
+//   mode 1 = dome (plano-convex) \u2014 flat bottom, so only exit refraction.
+// d = distance inside from edge (-sdf), zR = z-radius of the bevel.
+float bevelHeight(float d, float zR) {
+	if (d <= 0.0) return 0.0;
+	if (d >= zR) return zR;
+	return sqrt(d * (2.0 * zR - d));
+}
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+void main() {
+	vec2 half_ = u_size * 0.5;
+	float r = min(u_radius, min(half_.x, half_.y));
+	float sdf = rrSDF(v_localPx, half_, r);
+
+	// \u2500\u2500 Shadow (outside panel, offset by shadowOffY) \u2500\u2500
+	if (sdf > 0.0) {
+		float sdfShadow = rrSDF(v_localPx - vec2(0.0, u_shadowOffY), half_, r);
+		float d = max(sdfShadow - 1.0, 0.0);
+		float spread = max(u_shadowSpread, 1.0);
+		float falloff = 1.0 / (spread * spread);
+		float outerShadow = exp(-d * d * falloff) * 0.65;
+		float contactShadow = exp(-d * 0.08 / max(spread * 0.04, 0.01)) * 0.35;
+		float shadow = (outerShadow + contactShadow) * u_shadowAlpha;
+		gl_FragColor = vec4(0.0, 0.0, 0.0, shadow);
+		return;
+	}
+
+	// \u2500\u2500 Anti-aliased mask \u2500\u2500
+	float mask = 1.0 - smoothstep(-1.5, 0.5, sdf);
+
+	float maxD = min(half_.x, half_.y);
+	float inside = -sdf;
+	float edge = smoothstep(maxD * 0.35, 0.0, inside);
+
+	// \u2500\u2500 Surface normal (top surface) via bevel height field \u2500\u2500
+	float zR = u_zRadius;
+	float e = 2.0;
+	float dC = inside;
+	float dR = -rrSDF(v_localPx + vec2(e, 0.0), half_, r);
+	float dL = -rrSDF(v_localPx - vec2(e, 0.0), half_, r);
+	float dU = -rrSDF(v_localPx + vec2(0.0, e), half_, r);
+	float dD = -rrSDF(v_localPx - vec2(0.0, e), half_, r);
+	float hC = bevelHeight(dC, zR);
+	float hR = bevelHeight(dR, zR);
+	float hL = bevelHeight(dL, zR);
+	float hU = bevelHeight(dU, zR);
+	float hD = bevelHeight(dD, zR);
+	vec2 hGrad = vec2(hR - hL, hU - hD) / (2.0 * e);
+	vec3 N = normalize(vec3(-hGrad, 1.0));
+
+	float depth = smoothstep(0.0, zR, inside);
+
+	// \u2500\u2500 Refraction \u2500\u2500
+	vec2 pxToUV = vec2(1.0, -1.0) / u_res;
+	float ior = 1.5;
+	float refrPow = 1.0 - 1.0 / ior;
+	float thickness = hC * 2.0;
+	float thickNorm = thickness / max(zR * 2.0, 1.0);
+	vec2 refrPx;
+	if (u_bevelMode < 0.5) {
+		// Biconvex: physically-based dual-surface refraction
+		vec2 exitRefr = hGrad * refrPow;
+		vec2 entryRefr = hGrad * refrPow;
+		vec2 throughRefr = entryRefr * thickNorm * 0.5;
+		refrPx = (exitRefr + entryRefr + throughRefr) * u_refract * 30.0;
+		vec2 centerDir = -v_localPx / max(half_, vec2(1.0));
+		refrPx += centerDir * u_refract * 4.0 * depth;
+	} else {
+		// Dome (plano-convex): uniform magnification by contracting UV toward center.
+		// Each pixel samples from closer to center \u2192 content appears larger.
+		refrPx = -v_localPx * u_refract * depth * 0.35;
+	}
+	vec2 refr = refrPx * pxToUV;
+
+	// \u2500\u2500 Micro-distortion noise \u2500\u2500
+	vec2 ns = v_localPx * 0.08;
+	vec2 absPxToUV = vec2(1.0) / u_res;
+	vec2 micro = (vec2(hash(ns), hash(ns + vec2(37.0))) - 0.5) * u_distort * 4.0 * absPxToUV;
+
+	// \u2500\u2500 Chromatic aberration \u2500\u2500
+	float caS = u_chroma * 18.0 * (edge * 0.7 + 0.3) * 2.0;
+	vec2 caD = N.xy * caS * pxToUV;
+	vec2 base = v_screenUV + refr + micro;
+
+	vec3 sharp = vec3(
+		texture2D(u_bgTex,  base + caD).r,
+		texture2D(u_bgTex,  base).g,
+		texture2D(u_bgTex,  base - caD).b
+	);
+	vec3 blur = vec3(
+		texture2D(u_blurTex, base + caD).r,
+		texture2D(u_blurTex, base).g,
+		texture2D(u_blurTex, base - caD).b
+	);
+	// \u2500\u2500 Edge-weighted blur mix \u2500\u2500
+	// Centre of the panel uses the blurred sample; the rim blends
+	// toward the sharp sample so refraction edges stay crisp.
+	float edgeMix = (1.0 - edge * 0.15);
+	vec3 col = mix(sharp, blur, edgeMix);
+
+	// \u2500\u2500 Brightness \u2500\u2500
+	col *= 1.0 + u_brightness;
+
+	// \u2500\u2500 Saturation \u2500\u2500
+	float lum = dot(col, vec3(0.299, 0.587, 0.114));
+	col = mix(vec3(lum), col, 1.0 + u_sat);
+
+	// \u2500\u2500 Cool glass tint \u2500\u2500
+	col = mix(col, col * vec3(0.92, 0.95, 1.05), u_tint);
+	col *= 1.0 + 0.06 * depth;
+
+	// \u2500\u2500 Fresnel \u2500\u2500
+	float fres = pow(1.0 - abs(N.z), 4.0) * u_fresnel;
+
+	// \u2500\u2500 Specular highlights (multi-light Blinn-Phong) \u2500\u2500
+	vec3 V = vec3(0.0, 0.0, 1.0);
+	vec3 L1 = normalize(vec3(0.4, 0.7, 1.0));
+	vec3 H1 = normalize(L1 + V);
+	float sp1 = pow(max(dot(N, H1), 0.0), 90.0);
+	vec3 L2 = normalize(vec3(-0.3, -0.5, 1.0));
+	vec3 H2 = normalize(L2 + V);
+	float sp2 = pow(max(dot(N, H2), 0.0), 50.0) * 0.3;
+	vec3 L3 = normalize(vec3(0.1, 0.3, 1.0));
+	float spB = pow(max(dot(N, L3), 0.0), 6.0) * 0.1;
+	vec3 L4 = normalize(vec3(0.0, 0.9, 0.4));
+	vec3 H4 = normalize(L4 + V);
+	float sp4 = pow(max(dot(N, H4), 0.0), 120.0) * 0.6;
+	float totalSpec = (sp1 + sp2 + spB + sp4) * u_spec;
+
+	// \u2500\u2500 Inner border / stroke highlight \u2500\u2500
+	float borderWidth = 1.5;
+	float innerStroke = smoothstep(-borderWidth - 1.0, -borderWidth, sdf)
+	                  * (1.0 - smoothstep(-1.0, 0.0, sdf));
+	float topBias = 0.5 + 0.5 * (-v_localPx.y / half_.y);
+	innerStroke *= (0.4 + 0.6 * topBias);
+
+	// \u2500\u2500 Edge highlight & inner glow \u2500\u2500
+	float rim = edge * u_edgeHL * 0.22;
+	float innerGlow = smoothstep(5.0, 0.0, -sdf) * u_edgeHL * 0.15;
+
+	// \u2500\u2500 Environment-like reflection (fake) \u2500\u2500
+	float envRefl = (N.y * 0.5 + 0.5) * fres * 0.08;
+
+	// \u2500\u2500 Composite \u2500\u2500
+	vec3 fin = col;
+	fin += vec3(totalSpec);
+	fin += vec3(rim + innerGlow);
+	fin += vec3(innerStroke * u_edgeHL * 0.55);
+	fin += vec3(envRefl);
+	fin = mix(fin, vec3(1.0), fres * 0.2);
+
+	gl_FragColor = vec4(fin, mask * u_alpha);
+}`;var W=class{constructor(){this.fboCache=new Map;this.activeFBOs=null;this.bgTex=null;this.width=0;this.height=0;this.contextLost=!1;this.canvas=document.createElement("canvas"),this.canvas.style.display="none",document.body.appendChild(this.canvas),this.cropCanvas=document.createElement("canvas"),this.cropCtx=this.cropCanvas.getContext("2d");let e=this.canvas.getContext("webgl",{alpha:!0,premultipliedAlpha:!1,antialias:!1,preserveDrawingBuffer:!0});if(!e)throw new Error("LiquidGlass: WebGL is not supported in this browser.");this.gl=e,this._initPrograms(),this._initBuffers(),this._onContextLost=t=>{t.preventDefault(),this.contextLost=!0,console.warn("LiquidGlass: WebGL context lost.")},this._onContextRestored=()=>{console.info("LiquidGlass: WebGL context restored \u2014 reinitialising."),this.contextLost=!1,this._initPrograms(),this._initBuffers();for(let t of this.fboCache.values())this._freeFBOSet(t);this.fboCache.clear(),this.activeFBOs=null,this.bgTex=null},this.canvas.addEventListener("webglcontextlost",this._onContextLost),this.canvas.addEventListener("webglcontextrestored",this._onContextRestored)}_initPrograms(){this.blitP=this._link(J,Te),this.blitU=this._uloc(this.blitP,["u_tex","u_scale","u_offset"]),this.blurP=this._link(J,Re),this.blurU=this._uloc(this.blurP,["u_tex","u_dir"]),this.glassP=this._link(Le,Me),this.glassU=this._uloc(this.glassP,["u_bgTex","u_blurTex","u_center","u_size","u_radius","u_res","u_pad","u_refract","u_chroma","u_edgeHL","u_spec","u_fresnel","u_distort","u_alpha","u_sat","u_tint","u_zRadius","u_brightness","u_shadowAlpha","u_shadowSpread","u_shadowOffY","u_bevelMode"])}_initBuffers(){let e=this.gl;this.quadBuf=e.createBuffer(),e.bindBuffer(e.ARRAY_BUFFER,this.quadBuf),e.bufferData(e.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),e.STATIC_DRAW),this.panelBuf=e.createBuffer(),e.bindBuffer(e.ARRAY_BUFFER,this.panelBuf),e.bufferData(e.ARRAY_BUFFER,new Float32Array([-.5,-.5,.5,-.5,-.5,.5,.5,.5]),e.STATIC_DRAW)}resize(e,t){this.width=e,this.height=t;for(let r of this.fboCache.values())this._freeFBOSet(r);this.fboCache.clear(),this.activeFBOs=null,this.canvas.width=0,this.canvas.height=0}uploadAndBlur(e,t,r,i,s,o){if(this.contextLost)return;let a=this.gl;if(!this._setActiveSize(i,s))return;let l=this.width,c=this.height,u=this.activeFBOs;this.cropCanvas.width=l,this.cropCanvas.height=c,this.cropCtx.clearRect(0,0,l,c),this.cropCtx.drawImage(e,-t,-r),this.bgTex||(this.bgTex=a.createTexture()),a.bindTexture(a.TEXTURE_2D,this.bgTex),a.pixelStorei(a.UNPACK_FLIP_Y_WEBGL,!0),a.texImage2D(a.TEXTURE_2D,0,a.RGBA,a.RGBA,a.UNSIGNED_BYTE,this.cropCanvas),a.texParameteri(a.TEXTURE_2D,a.TEXTURE_MIN_FILTER,a.LINEAR),a.texParameteri(a.TEXTURE_2D,a.TEXTURE_MAG_FILTER,a.LINEAR),a.texParameteri(a.TEXTURE_2D,a.TEXTURE_WRAP_S,a.CLAMP_TO_EDGE),a.texParameteri(a.TEXTURE_2D,a.TEXTURE_WRAP_T,a.CLAMP_TO_EDGE),a.pixelStorei(a.UNPACK_FLIP_Y_WEBGL,!1),a.bindFramebuffer(a.FRAMEBUFFER,u.bg.fbo),a.viewport(0,0,l,c),a.useProgram(this.blitP),a.activeTexture(a.TEXTURE0),a.bindTexture(a.TEXTURE_2D,this.bgTex),a.uniform1i(this.blitU.u_tex,0),a.uniform2f(this.blitU.u_scale,1,1),a.uniform2f(this.blitU.u_offset,0,0),this._drawQuad(this.blitP,this.quadBuf);let f=u.blurA.w,d=u.blurA.h;if(a.bindFramebuffer(a.FRAMEBUFFER,u.blurA.fbo),a.viewport(0,0,f,d),a.bindTexture(a.TEXTURE_2D,u.bg.tex),this._drawQuad(this.blitP,this.quadBuf),o>0){let h=o*2.5;a.useProgram(this.blurP),a.uniform1i(this.blurU.u_tex,0);for(let _=0;_<se;_++)a.bindFramebuffer(a.FRAMEBUFFER,u.blurB.fbo),a.viewport(0,0,f,d),a.bindTexture(a.TEXTURE_2D,u.blurA.tex),a.uniform2f(this.blurU.u_dir,h/f,0),this._drawQuad(this.blurP,this.quadBuf),a.bindFramebuffer(a.FRAMEBUFFER,u.blurA.fbo),a.bindTexture(a.TEXTURE_2D,u.blurB.tex),a.uniform2f(this.blurU.u_dir,0,h/d),this._drawQuad(this.blurP,this.quadBuf)}}renderGlassPanel(e,t,r,i){if(this.contextLost)return;let s=this.gl,o=this.width,a=this.height,l=this.activeFBOs;s.enable(s.BLEND),s.blendFunc(s.SRC_ALPHA,s.ONE_MINUS_SRC_ALPHA),s.useProgram(this.glassP),s.activeTexture(s.TEXTURE0),s.bindTexture(s.TEXTURE_2D,l.bg.tex),s.uniform1i(this.glassU.u_bgTex,0),s.activeTexture(s.TEXTURE1),s.bindTexture(s.TEXTURE_2D,l.blurA.tex),s.uniform1i(this.glassU.u_blurTex,1),s.bindFramebuffer(s.FRAMEBUFFER,null),s.viewport(0,this.canvas.height-a,o,a),s.uniform2f(this.glassU.u_res,o,a),s.uniform2f(this.glassU.u_center,o*.5,a*.5),s.uniform2f(this.glassU.u_size,t*i,r*i),s.uniform1f(this.glassU.u_radius,e.cornerRadius*i),s.uniform1f(this.glassU.u_pad,p*i),s.uniform1f(this.glassU.u_refract,e.refraction),s.uniform1f(this.glassU.u_chroma,e.chromAberration),s.uniform1f(this.glassU.u_edgeHL,e.edgeHighlight),s.uniform1f(this.glassU.u_spec,e.specular),s.uniform1f(this.glassU.u_fresnel,e.fresnel),s.uniform1f(this.glassU.u_distort,e.distortion),s.uniform1f(this.glassU.u_alpha,e.opacity),s.uniform1f(this.glassU.u_sat,e.saturation),s.uniform1f(this.glassU.u_tint,e.tintStrength),s.uniform1f(this.glassU.u_zRadius,e.zRadius*i),s.uniform1f(this.glassU.u_brightness,e.brightness),s.uniform1f(this.glassU.u_shadowAlpha,e.shadowOpacity),s.uniform1f(this.glassU.u_shadowSpread,e.shadowSpread*i),s.uniform1f(this.glassU.u_shadowOffY,e.shadowOffsetY*i),s.uniform1f(this.glassU.u_bevelMode,e.bevelMode),this._drawQuad(this.glassP,this.panelBuf),s.disable(s.BLEND)}clear(){let e=this.gl;e.bindFramebuffer(e.FRAMEBUFFER,null),e.viewport(0,this.canvas.height-this.height,this.width,this.height),e.enable(e.SCISSOR_TEST),e.scissor(0,this.canvas.height-this.height,this.width,this.height),e.clearColor(0,0,0,0),e.clear(e.COLOR_BUFFER_BIT),e.disable(e.SCISSOR_TEST)}destroy(){if(this.canvas.removeEventListener("webglcontextlost",this._onContextLost),this.canvas.removeEventListener("webglcontextrestored",this._onContextRestored),!this.contextLost){let e=this.gl;for(let t of this.fboCache.values())this._freeFBOSet(t);this.fboCache.clear(),this.bgTex&&e.deleteTexture(this.bgTex),e.deleteBuffer(this.quadBuf),e.deleteBuffer(this.panelBuf),e.deleteProgram(this.blitP),e.deleteProgram(this.blurP),e.deleteProgram(this.glassP)}this.canvas.remove()}_setActiveSize(e,t){if(e<=0||t<=0)return!1;this.width=e,this.height=t,(this.canvas.width<e||this.canvas.height<t)&&(this.canvas.width=Math.max(this.canvas.width,e),this.canvas.height=Math.max(this.canvas.height,t));let r=`${e}x${t}`,i=this.fboCache.get(r);return i||(i={bg:this._makeFBO(e,t),blurA:this._makeFBO(e,t),blurB:this._makeFBO(e,t)},this.fboCache.set(r,i)),this.activeFBOs=i,!0}_makeFBO(e,t){let r=this.gl,i=r.createTexture();r.bindTexture(r.TEXTURE_2D,i),r.texImage2D(r.TEXTURE_2D,0,r.RGBA,e,t,0,r.RGBA,r.UNSIGNED_BYTE,null),r.texParameteri(r.TEXTURE_2D,r.TEXTURE_MIN_FILTER,r.LINEAR),r.texParameteri(r.TEXTURE_2D,r.TEXTURE_MAG_FILTER,r.LINEAR),r.texParameteri(r.TEXTURE_2D,r.TEXTURE_WRAP_S,r.CLAMP_TO_EDGE),r.texParameteri(r.TEXTURE_2D,r.TEXTURE_WRAP_T,r.CLAMP_TO_EDGE);let s=r.createFramebuffer();return r.bindFramebuffer(r.FRAMEBUFFER,s),r.framebufferTexture2D(r.FRAMEBUFFER,r.COLOR_ATTACHMENT0,r.TEXTURE_2D,i,0),r.bindFramebuffer(r.FRAMEBUFFER,null),{fbo:s,tex:i,w:e,h:t}}_freeFBO(e){if(!e)return;let t=this.gl;t.deleteFramebuffer(e.fbo),t.deleteTexture(e.tex)}_freeFBOSet(e){this._freeFBO(e.bg),this._freeFBO(e.blurA),this._freeFBO(e.blurB)}_compile(e,t){let r=this.gl,i=r.createShader(t);return r.shaderSource(i,e),r.compileShader(i),r.getShaderParameter(i,r.COMPILE_STATUS)?i:(console.error("LiquidGlass shader compile error:",r.getShaderInfoLog(i),e),null)}_link(e,t){let r=this.gl,i=r.createProgram();return r.attachShader(i,this._compile(e,r.VERTEX_SHADER)),r.attachShader(i,this._compile(t,r.FRAGMENT_SHADER)),r.linkProgram(i),r.getProgramParameter(i,r.LINK_STATUS)||console.error("LiquidGlass program link error:",r.getProgramInfoLog(i)),i}_uloc(e,t){let r=this.gl,i={};for(let s of t)i[s]=r.getUniformLocation(e,s);return i}_drawQuad(e,t){let r=this.gl,i=r.getAttribLocation(e,"a_pos");r.bindBuffer(r.ARRAY_BUFFER,t),r.enableVertexAttribArray(i),r.vertexAttribPointer(i,2,r.FLOAT,!1,0,0),r.drawArrays(r.TRIANGLE_STRIP,0,4)}};var ee="liquid-glass-button",Z="liquid-glass-button-styles",Tt=`
+.${ee} {
+	cursor: pointer;
+}
+`,q=class n{constructor({root:e,glassElements:t,defaults:r={}}){this.fps=0;this._running=!1;this._rafId=0;this._hasDynamic=!1;this._globalDirty=!0;this._glassDirty=new Set;this._userMarkedChanged=new Set;this._capturingGlassContent=!1;this._glassContentDirty=new Set;this._fpsFrames=0;this._fpsTime=0;this._observer=null;this._glassSubtreeObserver=null;this._sortedChildren=[];this._glassCache=new Map;this._glassContentImages=new Map;this._glassLastSize=new Map;this._buttonStates=new Map;this._buttonListeners=new Map;this._drag={active:!1,element:null,startX:0,startY:0,origTx:0,origTy:0};if(!e)throw new Error("LiquidGlass: `root` element is required.");this.root=e,this.defaults={...k,...r},this.glassSet=new Set(Array.from(t||[])),this.glassCanvases=new Map,this.capture=new z(e),this.capture.onCacheUpdate=i=>{this._markGlassesIntersecting(i)},this.renderer=new W,this._sceneCanvas=document.createElement("canvas"),this._sceneCtx=this._sceneCanvas.getContext("2d"),this.renderer.canvas.addEventListener("webglcontextrestored",()=>{this._glassCache.clear(),this._globalDirty=!0}),this._onResize=this._handleResize.bind(this),this._onPointerDown=this._handlePointerDown.bind(this),this._onPointerMove=this._handlePointerMove.bind(this),this._onPointerUp=this._handlePointerUp.bind(this)}static async init(e){let t=new n(e);return await t._start(),t}async _start(){this.root.style.userSelect="none",this.root.style.webkitUserSelect="none",this._setupGlassElements(),this._hasDynamic=this._detectDynamic(),this._sortedChildren=this._getSortedChildren(),this._handleResize(),await this.capture.prefetchFontEmbedCSS(),await this._captureGlassContent(),await this._prewarmStaticCaptures(),window.addEventListener("resize",this._onResize),this.root.addEventListener("pointerdown",this._onPointerDown),window.addEventListener("pointermove",this._onPointerMove),window.addEventListener("pointerup",this._onPointerUp),this._observer=new MutationObserver(()=>{this._sortedChildren=this._getSortedChildren(),this._globalDirty=!0}),this._observer.observe(this.root,{childList:!0}),this._glassSubtreeObserver=new MutationObserver(e=>{for(let t of e){let r=this._closestGlassAncestor(t.target);if(t.type==="attributes"&&t.attributeName==="data-config"){r&&this._markGlassAndDependents(r);continue}r&&(this._glassContentDirty.add(r),this._markGlassAndDependents(r))}});for(let e of this.glassSet)this._glassSubtreeObserver.observe(e,{childList:!0,subtree:!0,characterData:!0,attributes:!0,attributeFilter:["data-config"]});this._glassContentDirty.clear(),this._running=!0,this._globalDirty=!0,this._rafId=requestAnimationFrame(()=>this._renderLoop())}destroy(){this._running=!1,cancelAnimationFrame(this._rafId),this.root.style.removeProperty("user-select"),this.root.style.removeProperty("-webkit-user-select"),window.removeEventListener("resize",this._onResize),this.root.removeEventListener("pointerdown",this._onPointerDown),window.removeEventListener("pointermove",this._onPointerMove),window.removeEventListener("pointerup",this._onPointerUp),this._observer?.disconnect(),this._observer=null,this._glassSubtreeObserver?.disconnect(),this._glassSubtreeObserver=null;for(let[e,t]of this.glassCanvases)t.remove(),e.style.removeProperty("position"),e.style.removeProperty("overflow"),e.style.removeProperty("touch-action"),e.classList.remove(ee);this.glassCanvases.clear(),this._glassCache.clear(),this._glassContentImages.clear(),this._glassLastSize.clear();for(let e of this._buttonListeners.values())for(let t of e)t();this._buttonListeners.clear(),this._buttonStates.clear(),document.getElementById(Z)?.remove(),this.capture.destroy(),this.renderer.destroy()}_setupGlassElements(){let e=!1;for(let t of this.glassSet){if(t.parentElement!==this.root){console.warn("LiquidGlass: glass element must be a direct child of root, skipping.",t),this.glassSet.delete(t);continue}window.getComputedStyle(t).position==="static"&&(t.style.position="relative"),t.style.overflow="visible";let i=this._getConfig(t);i.floating&&(t.style.touchAction="none"),i.button&&(t.classList.add(ee),e=!0,this._setupButtonListeners(t));let s=document.createElement("canvas");s.style.cssText="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;",t.insertBefore(s,t.firstChild),this.glassCanvases.set(t,s)}if(e&&!document.getElementById(Z)){let t=document.createElement("style");t.id=Z,t.textContent=Tt,document.head.appendChild(t)}}_closestGlassAncestor(e){let t=e;for(;t;){if(t.nodeType===1&&this.glassSet.has(t))return t;t=t.parentNode}return null}_markGlassAndDependents(e,t){this.glassSet.has(e)&&this._glassDirty.add(e);let r=this.root.getBoundingClientRect(),i=window.devicePixelRatio||1,s=t??e.getBoundingClientRect(),o=this._getPixelRect(s,r,i,this.glassSet.has(e)?p:0),a=!1;for(let l of this._sortedChildren){if(l===e){a=!0;continue}if(!a||!this.glassSet.has(l))continue;let c=this._getPixelRect(l.getBoundingClientRect(),r,i,p);n._rectsIntersect(o,c)&&this._glassDirty.add(l)}}_markGlassesIntersecting(e){let t=this.root.getBoundingClientRect(),r=window.devicePixelRatio||1,i=this._getPixelRect(e.getBoundingClientRect(),t,r,this.glassSet.has(e)?p:0);for(let s of this.glassSet){let o=this._getPixelRect(s.getBoundingClientRect(),t,r,p);n._rectsIntersect(i,o)&&this._glassDirty.add(s)}}markChanged(e){if(!e){this._globalDirty=!0;return}this._userMarkedChanged.add(e)}_setupButtonListeners(e){let t={hover:!1,pressed:!1};this._buttonStates.set(e,t);let r=()=>this._markGlassAndDependents(e),i=()=>{t.hover=!0,r()},s=()=>{t.hover=!1,t.pressed=!1,r()},o=()=>{t.pressed=!0,r()},a=()=>{t.pressed=!1,r()};e.addEventListener("pointerover",i),e.addEventListener("pointerout",s),e.addEventListener("pointerdown",o),e.addEventListener("pointerup",a),e.addEventListener("pointercancel",a),this._buttonListeners.set(e,[()=>e.removeEventListener("pointerover",i),()=>e.removeEventListener("pointerout",s),()=>e.removeEventListener("pointerdown",o),()=>e.removeEventListener("pointerup",a),()=>e.removeEventListener("pointercancel",a)])}async _captureGlassContent(e=null){if(!this._capturingGlassContent){this._capturingGlassContent=!0;try{for(let[t,r]of this.glassCanvases){if(e&&!e.has(t))continue;let i=t.getBoundingClientRect(),s=await this.capture.captureToCanvas(t,i.width,i.height,[r]);s&&this._glassContentImages.set(t,s)}}finally{this._capturingGlassContent=!1}}}async _prewarmStaticCaptures(){for(let e of this._sortedChildren){if(this.glassSet.has(e))continue;let t=e.tagName;if(!(t==="CANVAS"||t==="IMG"||t==="VIDEO")&&!e.hasAttribute("data-dynamic"))try{await this.capture.captureElement(e,!1)}catch(r){console.warn("LiquidGlass: prewarm capture failed:",e,r)}}}_getSortedChildren(){let e=Array.from(this.root.children),t=window.getComputedStyle(this.root).display,r=t==="flex"||t==="inline-flex"||t==="grid"||t==="inline-grid",i=e.map((s,o)=>{let a=window.getComputedStyle(s),l=n._formsStackingContext(a,r),c=parseInt(a.zIndex,10),u=isNaN(c)?0:c;return{el:s,domIndex:o,hasStackingContext:l,zIndex:u}});return i.sort((s,o)=>!s.hasStackingContext&&o.hasStackingContext?-1:s.hasStackingContext&&!o.hasStackingContext?1:s.hasStackingContext&&o.hasStackingContext&&s.zIndex!==o.zIndex?s.zIndex-o.zIndex:s.domIndex-o.domIndex),i.map(s=>s.el)}static _formsStackingContext(e,t){if(e.position!=="static"||t&&e.zIndex!=="auto"||parseFloat(e.opacity)<1||e.transform!=="none"&&e.transform!==""||e.filter!=="none"&&e.filter!==""||e.perspective!=="none"&&e.perspective!==""||e.clipPath!=="none"&&e.clipPath!==""||e.mixBlendMode!=="normal"&&e.mixBlendMode!==""||e.isolation==="isolate")return!0;let r=e.backdropFilter||e.webkitBackdropFilter;if(r&&r!=="none")return!0;let i=e.maskImage||e.webkitMaskImage;if(i&&i!=="none")return!0;let s=e.contain;if(s&&/\b(layout|paint|strict|content)\b/.test(s))return!0;if(e.willChange){let o=new Set(["transform","opacity","filter","backdrop-filter","perspective","clip-path","mask","mask-image","isolation","mix-blend-mode"]),a=e.willChange.split(",").map(l=>l.trim());for(let l of a)if(o.has(l))return!0}return!1}_detectDynamic(){let e=this.root.querySelectorAll("[data-dynamic]");for(let r of e)if(!this.glassSet.has(r))return!0;let t=this.root.querySelectorAll("video");for(let r of t)if(!this.glassSet.has(r))return!0;return!1}_getConfig(e){let t=e,r=e.dataset.config??"";if(t.configCacheKey!==r){let s={};if(r)try{let o=JSON.parse(r);o&&typeof o=="object"?s=o:console.warn("LiquidGlass: data-config must decode to an object for element:",e)}catch{console.warn("LiquidGlass: invalid JSON in data-config for element:",e)}t.configCache=s,t.configCacheKey=r}let i={...this.defaults,...t.configCache||{}};if(i.button){let s=this._buttonStates.get(e);s&&(s.pressed?(i.zRadius=i.zRadius*.8,i.shadowSpread=i.shadowSpread*1.2):s.hover&&(i.brightness=i.brightness+.2))}return i}_handleResize(){let e=window.devicePixelRatio||1,t=this.root.getBoundingClientRect();this.capture.resize(e),this.renderer.resize(Math.round(t.width*e),Math.round(t.height*e));for(let r of this.glassSet)this._updateGlassCanvasSize(r);this._glassCache.clear();for(let r of this.glassSet)this._glassContentDirty.add(r);this._globalDirty=!0}_updateGlassCanvasSize(e){let t=this.glassCanvases.get(e);if(!t)return;let r=window.devicePixelRatio||1,i=Math.round(e.offsetWidth),s=Math.round(e.offsetHeight),o=p*2,a=p*2;t.width=Math.round((i+o)*r),t.height=Math.round((s+a)*r),t.style.cssText=["position:absolute",`left:${-p}px`,`top:${-p}px`,`width:${i+o}px`,`height:${s+a}px`,"pointer-events:none","z-index:-1"].join(";")+";",this._glassLastSize.set(e,{w:i,h:s})}_checkGlassSizeChanges(){let e=!1;for(let t of this.glassSet){let r=t.offsetWidth,i=t.offsetHeight,s=this._glassLastSize.get(t);(!s||Math.abs(s.w-r)>.5||Math.abs(s.h-i)>.5)&&(this._updateGlassCanvasSize(t),this._glassCache.delete(t),this.capture.invalidateCache(t),this._glassContentDirty.add(t),e=!0)}return e}static _getTranslateXY(e){let r=getComputedStyle(e).transform;if(!r||r==="none")return[0,0];let i=r.match(/matrix\(([^)]+)\)/);if(i){let s=i[1].split(",").map(Number);return[s[4]||0,s[5]||0]}return[0,0]}_handlePointerDown(e){for(let t=this._sortedChildren.length-1;t>=0;t--){let r=this._sortedChildren[t];if(!this.glassSet.has(r)||!this._getConfig(r).floating)continue;let s=r.getBoundingClientRect(),o=r.offsetWidth,a=r.offsetHeight,l=s.left+(s.width-o)/2,c=s.top+(s.height-a)/2;if(e.clientX>=l&&e.clientX<=l+o&&e.clientY>=c&&e.clientY<=c+a){let[u,f]=n._getTranslateXY(r);this._drag.active=!0,this._drag.element=r,this._drag.startX=e.clientX,this._drag.startY=e.clientY,this._drag.origTx=u,this._drag.origTy=f,r.style.cursor="grabbing",r.setPointerCapture(e.pointerId),e.preventDefault();break}}}_handlePointerMove(e){if(!this._drag.active){for(let x of this.glassSet){if(!this._getConfig(x).floating)continue;let E=x.getBoundingClientRect(),D=x.offsetWidth,te=x.offsetHeight,re=E.left+(E.width-D)/2,ne=E.top+(E.height-te)/2;e.clientX>=re&&e.clientX<=re+D&&e.clientY>=ne&&e.clientY<=ne+te?x.style.cursor="grab":x.style.cursor=""}return}let t=this._drag.element,r=e.clientX-this._drag.startX,i=e.clientY-this._drag.startY,s=this._drag.origTx+r,o=this._drag.origTy+i,a=this.root.getBoundingClientRect(),l=t.offsetWidth,c=t.offsetHeight,u=t.getBoundingClientRect(),[f,d]=n._getTranslateXY(t),h=u.left+(u.width-l)/2-a.left-f,_=u.top+(u.height-c)/2-a.top-d,m=10,b=h+s,w=_+o,P=a.width-l-m,S=a.height-c-m;b<m&&(s+=m-b),w<m&&(o+=m-w),b>P&&(s-=b-P),w>S&&(o-=w-S);let U=t.getBoundingClientRect();this._markGlassAndDependents(t,U),t.style.transform=`translate(${s}px, ${o}px)`,this._markGlassAndDependents(t)}_handlePointerUp(e){if(!this._drag.active)return;let t=this._drag.element;t.style.cursor="",this._drag.active=!1,this._drag.element=null,this._markGlassAndDependents(t)}_renderLoop(){if(!this._running)return;let e=performance.now();if(this._fpsFrames++,e-this._fpsTime>=1e3&&(this.fps=this._fpsFrames,this._fpsFrames=0,this._fpsTime=e),this._checkGlassSizeChanges(),this._glassContentDirty.size>0&&!this._capturingGlassContent){let t=new Set(this._glassContentDirty);this._glassContentDirty.clear(),this._captureGlassContent(t)}try{this._renderFrame()}catch(t){console.error("LiquidGlass: render error:",t)}this._rafId=requestAnimationFrame(()=>this._renderLoop())}_renderFrame(){let e=window.devicePixelRatio||1,t=this.root.getBoundingClientRect(),r=this._drag.active;if(this._userMarkedChanged.size>0){for(let a of this._userMarkedChanged)this._markGlassesIntersecting(a);this._userMarkedChanged.clear()}if(this._globalDirty){for(let a of this.glassSet)this._glassDirty.add(a);this._globalDirty=!1}if(!(this._glassDirty.size>0||this._hasDynamic||r))return;let s=new Set(this._glassDirty);this._glassDirty.clear();let o=[];for(let a of this._sortedChildren)this.glassSet.has(a)&&this._renderGlassElement(a,t,e,r,s,o)}_renderGlassElement(e,t,r,i,s,o){let a=this._getConfig(e),l=e.getBoundingClientRect(),c=e.offsetWidth,u=e.offsetHeight,f=l.left-t.left+l.width/2,d=l.top-t.top+l.height/2,h=this.glassCanvases.get(e),_=i&&this._drag.element===e,m=this._getPixelRect(l,t,r,p),b=this._glassCache.get(e),w=!b||Math.abs(b.centerX-f)>.5||Math.abs(b.centerY-d)>.5,P=this._hasDynamic&&this._glassHasDynamicContributors(e,m,t,r),S=!1;for(let B of o)if(n._rectsIntersect(B.rect,m)){S=!0;break}let U=s.has(e);if((i?_||U||S||P:!b||w||U||S||P)&&h){let B=h.width,E=h.height;this._composeSceneForGlass(e,m,t,r),this.renderer.uploadAndBlur(this._sceneCanvas,0,0,B,E,a.blurAmount),this.renderer.clear(),this.renderer.renderGlassPanel(a,c,u,r);let D=h.getContext("2d");D.clearRect(0,0,h.width,h.height),D.drawImage(this.renderer.canvas,0,0,h.width,h.height,0,0,h.width,h.height),this._glassCache.set(e,{centerX:f,centerY:d}),o.push({rect:m})}}_composeSceneForGlass(e,t,r,i){this._prepareSceneCanvas(t.w,t.h);for(let s of this._sortedChildren){if(s===e)break;this.glassSet.has(s)?this._drawPriorGlassToScene(s,t,r,i):this._drawNonGlassChildToScene(s,t,r,i)}}_prepareSceneCanvas(e,t){this._sceneCanvas.width!==e||this._sceneCanvas.height!==t?(this._sceneCanvas.width=e,this._sceneCanvas.height=t):this._sceneCtx.clearRect(0,0,e,t),this._sceneCtx.fillStyle=this.root.dataset.fill||"#ffffff",this._sceneCtx.fillRect(0,0,e,t)}_glassHasDynamicContributors(e,t,r,i){if(this._childHasDynamicContent(e))return!0;for(let s of this._sortedChildren){if(s===e)break;if(!this.glassSet.has(s)&&this._childHasDynamicContent(s)&&this._childTouchesSample(s,t,r,i))return!0}return!1}_childHasDynamicContent(e){return e.hasAttribute("data-dynamic")||e.tagName==="VIDEO"?!0:e.querySelector("[data-dynamic], video")!==null}_drawNonGlassChildToScene(e,t,r,i){let s=e.tagName;if(s==="CANVAS"||s==="IMG"||s==="VIDEO"){this._drawMediaElement(e,this._sceneCtx,t,r,i);return}if(!this._elementTouchesSample(e,t,r,i))return;this._captureMediaDescendants(e,this._sceneCtx,t,r,i);let o=e.hasAttribute("data-dynamic");this.capture.captureElement(e,o);let a=this._getPixelRect(e.getBoundingClientRect(),r,i);this.capture.drawCachedElement(e,this._sceneCtx,a.x-t.x,a.y-t.y,a.w,a.h)}_captureMediaDescendants(e,t,r,i,s){let o=e.querySelectorAll("img, video, canvas");for(let a of o){let l=a,c=!1;for(let[,u]of this.glassCanvases)if(u===a){c=!0;break}c||this._drawMediaElement(l,t,r,i,s)}}_drawMediaElement(e,t,r,i,s){let o=e.tagName,a=e.getBoundingClientRect();if(!this._elementTouchesSample(e,r,i,s))return!1;let l=this._getPixelRect(a,i,s),c=l.x-r.x,u=l.y-r.y,f=l.w,d=l.h;if(f<=0||d<=0)return!1;if(o==="CANVAS"){let h=e;return h.width<=0||h.height<=0?!1:(t.drawImage(h,c,u,f,d),!0)}else if(o==="IMG"){let h=e;return!h.complete||h.naturalWidth===0?!1:(this._drawMediaFitted(t,h,h.naturalWidth,h.naturalHeight,e,a,c,u,f,d),!0)}else if(o==="VIDEO"){let h=e;if(h.readyState<1)return!1;try{this._drawMediaFitted(t,h,h.videoWidth,h.videoHeight,e,a,c,u,f,d)}catch{return!1}return!0}return!1}_drawMediaFitted(e,t,r,i,s,o,a,l,c,u){if(r&&i){let f=getComputedStyle(s),d=f.objectFit||"fill",h=f.objectPosition||"50% 50%",_=n._objectFitRect(r,i,o.width,o.height,d,h);e.drawImage(t,_.sx,_.sy,_.sw,_.sh,a,l,c,u)}else e.drawImage(t,a,l,c,u)}_drawPriorGlassToScene(e,t,r,i){let s=this.glassCanvases.get(e),o=e.getBoundingClientRect();if(s){let c=this._getPixelRect(o,r,i,p);n._rectsIntersect(c,t)&&this._sceneCtx.drawImage(s,0,0,s.width,s.height,c.x-t.x,c.y-t.y,c.w,c.h)}let a=this._glassContentImages.get(e);if(!a)return;let l=this._getPixelRect(o,r,i);n._rectsIntersect(l,t)&&this._sceneCtx.drawImage(a,l.x-t.x,l.y-t.y,l.w,l.h)}_getPixelRect(e,t,r,i=0){return{x:Math.round((e.left-t.left-i)*r),y:Math.round((e.top-t.top-i)*r),w:Math.round((e.width+i*2)*r),h:Math.round((e.height+i*2)*r)}}_childTouchesSample(e,t,r,i){if(this._elementTouchesSample(e,t,r,i))return!0;for(let s of e.querySelectorAll("[data-dynamic], video"))if(this._elementTouchesSample(s,t,r,i))return!0;return!1}_elementTouchesSample(e,t,r,i){let s=this._getPaintOverflowPad(e),o=this._getPixelRect(e.getBoundingClientRect(),r,i,s);return n._rectsIntersect(o,t)}_getPaintOverflowPad(e){if(this.glassSet.has(e))return p;let t=getComputedStyle(e),r=t.backdropFilter||t.webkitBackdropFilter,i=t.maskImage||t.webkitMaskImage;return t.boxShadow&&t.boxShadow!=="none"||t.textShadow&&t.textShadow!=="none"||t.filter&&t.filter!=="none"||r&&r!=="none"||i&&i!=="none"||t.mixBlendMode&&t.mixBlendMode!=="normal"?p:0}static _rectsIntersect(e,t){return e.x<t.x+t.w&&e.x+e.w>t.x&&e.y<t.y+t.h&&e.y+e.h>t.y}static _objectFitRect(e,t,r,i,s,o){let a=0,l=0,c=e,u=t;if(s==="fill"||s==="scale-down"&&e<=r&&t<=i)return{sx:a,sy:l,sw:c,sh:u};let f=o.split(/\s+/),d=(m,b)=>m.endsWith("%")?parseFloat(m)/100:parseFloat(m)/b,h=d(f[0]||"50%",r),_=d(f[1]||"50%",i);if(s==="cover"){let m=Math.max(r/e,i/t);c=r/m,u=i/m,a=(e-c)*h,l=(t-u)*_}else{if(s==="contain"||s==="scale-down")return{sx:0,sy:0,sw:e,sh:t};s==="none"&&(c=r,u=i,a=(e-c)*h,l=(t-u)*_)}return a=Math.max(0,Math.min(a,e-1)),l=Math.max(0,Math.min(l,t-1)),c=Math.min(c,e-a),u=Math.min(u,t-l),{sx:a,sy:l,sw:c,sh:u}}};return Be(Rt);})();
+    </script>
     <script>
             "use strict";
 
@@ -885,6 +1186,7 @@
                     sound: true,
                     notify: false,
                     awake: true,
+                    glass: true,
                   },
                   sessions: [],
                   active: null,
@@ -1156,6 +1458,7 @@
                 sound: "Sound at the end",
                 notify: "Notification at the end",
                 awake: "Keep the screen on",
+                glass: "Liquid Glass",
                 timerNote:
                   "Keep the app open. When the phone locks, the timer stops.",
                 data: "Your data",
@@ -1286,6 +1589,7 @@
                 sound: "Dźwięk na koniec",
                 notify: "Powiadomienie na koniec",
                 awake: "Nie wygaszaj ekranu",
+                glass: "Efekt szkła",
                 timerNote:
                   "Nie zamykaj aplikacji. Gdy telefon się zablokuje, minutnik staje.",
                 data: "Twoje dane",
@@ -1736,17 +2040,77 @@
             function renderTabs() {
               const label = (k) => L("tab" + k[0].toUpperCase() + k.slice(1));
               if (!tabsEl.children.length) {
-                tabsEl.innerHTML = Object.keys(ICONS)
+                tabsEl.innerHTML = `<div class="tab-row">${Object.keys(ICONS)
                   .map(
                     (k) => `<button data-tab="${k}">
             <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span></span></button>`,
                   )
-                  .join("");
+                  .join("")}</div><div class="bead"></div>`;
               }
-              for (const b of tabsEl.children) {
+              for (const b of tabsEl.querySelectorAll("button")) {
                 b.classList.toggle("on", b.dataset.tab === nav.tab);
                 b.lastElementChild.textContent = label(b.dataset.tab);
               }
+              if (!tabsEl.hidden) placeBead();
+            }
+
+            // Liquid Glass (github.com/ybouane/liquidglass) draws the drop over the open tab.
+            // It bends a snapshot of the tab row, so the row is snapshotted again once the drop
+            // has slid over (the old snapshot is fine while it moves). Without WebGL, with
+            // Reduce Motion or with the setting off, the drop stays a plain capsule.
+            let glass = null;
+            let glassStarting = false;
+            let glassRefresh = 0;
+
+            function placeBead() {
+              const bead = tabsEl.querySelector(".bead");
+              const on = tabsEl.querySelector("button.on");
+              if (!on) return;
+              bead.style.left = on.offsetLeft + 4 + "px";
+              bead.style.width = on.offsetWidth - 8 + "px";
+              const want = S.settings.glass && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+              if (want && !glass) startGlass();
+              if (!want && glass) stopGlass();
+              if (glass) {
+                clearTimeout(glassRefresh);
+                // the library's own resize path is the one that reliably takes a new snapshot
+                glassRefresh = setTimeout(() => glass?._onResize(), 480);
+              }
+            }
+
+            async function startGlass() {
+              if (glassStarting || !window.LiquidGlassLib) return;
+              glassStarting = true;
+              const bead = tabsEl.querySelector(".bead");
+              tabsEl.dataset.fill = "#161618";
+              bead.dataset.config = JSON.stringify({
+                cornerRadius: 28,
+                zRadius: 14,
+                refraction: 0.32,
+                chromAberration: 0,
+                edgeHighlight: 0.2,
+                specular: 0.35,
+                fresnel: 0.8,
+                brightness: 0.07,
+                shadowOpacity: 0.25,
+                shadowSpread: 6,
+              });
+              try {
+                tabsEl.classList.add("lg");
+                const g = await LiquidGlassLib.LiquidGlass.init({ root: tabsEl, glassElements: [bead] });
+                if (S?.settings.glass) glass = g;
+                else g.destroy();
+              } catch {
+                glass = null;
+              }
+              if (!glass) tabsEl.classList.remove("lg");
+              glassStarting = false;
+            }
+
+            function stopGlass() {
+              glass.destroy();
+              glass = null;
+              tabsEl.classList.remove("lg");
             }
 
             function render() {
@@ -1758,6 +2122,7 @@
               }
               const working = !!S.active;
               document.body.classList.toggle("working", working);
+              document.body.classList.toggle("flat", !S.settings.glass);
               tabsEl.hidden = working;
               renderTabs();
               refreshNameList();
@@ -2236,7 +2601,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 19;
+            const VERSION = 20;
 
             function renderSettings() {
               const row = (k) =>
@@ -2254,6 +2619,7 @@
               )
               .join("")}
           </div>
+          <div class="list" style="margin-top:20px">${row("glass")}</div>
           <p class="label">${L("restTimer")}</p>
           <div class="list">${row("autoStart")}${row("sound")}${row("notify")}${row("awake")}</div>
           <p class="note">${L("timerNote")}</p>
@@ -2837,6 +3203,7 @@
               S = fresh(S);
               if (S.active && !activeSession()) S.active = null;
               // FB came later: add it once to phones set up before, and never again if deleted
+              S.settings.glass ??= true;
               if (!S.fbAdded) {
                 if (!S.workouts.some((w) => w.id === "fb")) S.workouts.push(sampleWorkout("fb", "FB"));
                 S.fbAdded = true;
