@@ -651,6 +651,14 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      /* the cardio line can be long: let it take two short lines instead of "…" */
+      #timer .open .cap small {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        white-space: normal;
+        font-size: 13px;
+      }
       #timer .play {
         width: 50px;
         height: 50px;
@@ -761,8 +769,8 @@
         font-weight: 600;
       }
       #timer.big .ctl .go.pause {
-        background: #3a2410;
-        color: #ff9f0a;
+        background: #f2f2f7;
+        color: #000;
       }
       #timer.big.ring .time,
       #timer.big.ring .cap {
@@ -2054,7 +2062,7 @@
             </div>`;
               } else {
                 timerEl.innerHTML = `
-            <button class="open" data-act="timer-open"><span class="time-s">${clock(timeLeft())}</span><span class="cap">${[caption, t.sub].filter(Boolean).map(esc).join("<br>")}</span></button>
+            <button class="open" data-act="timer-open"><span class="time-s">${clock(timeLeft())}</span><span class="cap">${esc(caption)}${t.sub ? `<small>${esc(t.sub)}</small>` : ""}</span></button>
             <button class="play" data-act="${playAct}" aria-label="${running ? L("pause") : L("startBtn")}">${running ? "❚❚" : "▶"}</button>
             <button class="x" data-act="timer-close" aria-label="${L("done")}">×</button>`;
               }
