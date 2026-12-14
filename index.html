@@ -354,6 +354,10 @@
         width: 22px;
         font-variant-numeric: tabular-nums;
       }
+      .list.week-days .n {
+        width: 56px;
+        flex: none;
+      }
       .list .x {
         color: var(--faint);
         font-size: 22px;
@@ -1539,6 +1543,11 @@
             const workoutById = (id) => S.workouts.find((w) => w.id === id);
             const splitById = (id) => S.splits.find((s) => s.id === id);
             const activeSession = () => S.sessions.find((s) => s.id === S.active);
+            // a weekly plan names its days (Mon, Tue…); any other plan numbers them
+            const dayLabel = (split, i) =>
+              split.days.length === 7
+                ? new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: "short" })
+                : i + 1;
             const dayName = (id) =>
               id ? (workoutById(id)?.name ?? L("deleted")) : L("rest");
 
@@ -1656,6 +1665,7 @@
                 start: "Start workout",
                 different: "Do a different workout",
                 restDay: "Rest day",
+                doneToday: "Workout done",
                 next: "Next: {0}",
                 skipRest: "Skip rest day",
                 trainAnyway: "Train anyway",
@@ -1687,6 +1697,7 @@
                 name: "Name",
                 orderHint:
                   "The app goes through these days one by one, then starts again from day 1.",
+                weekHint: "Seven days make a week, starting on Monday. Today follows the calendar.",
                 addDay: "Add day",
                 day: "Day {0}",
                 delete: "Delete",
@@ -1815,6 +1826,7 @@
                 start: "Zacznij trening",
                 different: "Inny trening",
                 restDay: "Dzień przerwy",
+                doneToday: "Trening zrobiony",
                 next: "Następny: {0}",
                 skipRest: "Pomiń przerwę",
                 trainAnyway: "Trenuj mimo to",
@@ -1846,6 +1858,7 @@
                 name: "Nazwa",
                 orderHint:
                   "Aplikacja idzie przez te dni po kolei, a potem wraca do dnia 1.",
+                weekHint: "Siedem dni to tydzień od poniedziałku. Dziś idzie za kalendarzem.",
                 addDay: "Dodaj dzień",
                 day: "Dzień {0}",
                 delete: "Usuń",
@@ -2027,6 +2040,36 @@
 
             function currentSplit() {
               return splitById(S.activeSplit) ?? S.splits[0] ?? null;
+            }
+
+            // A 7-day plan is a week: day 1 is Monday, so Today follows the calendar.
+            // Shorter or longer plans go round in order, one step per finished workout.
+            const weekly = (split) => split?.days.length === 7;
+            const dayKey = (t) => new Date(t).toDateString();
+            const weekdayIndex = () => (new Date().getDay() + 6) % 7;
+
+            function todayIndex(split) {
+              return weekly(split) ? weekdayIndex() : Math.min(S.pos, split.days.length - 1);
+            }
+
+            // The workout planned for today: null on a rest day. "Skip rest day" on a weekly
+            // plan pulls the next workout forward for today only.
+            function plannedToday(split) {
+              if (!split?.days.length) return S.workouts[0]?.id ?? null;
+              if (weekly(split) && S.pull?.day === dayKey(Date.now())) return S.pull.id;
+              return split.days[todayIndex(split)];
+            }
+
+            // The next workout after today, for the "Next:" line.
+            function nextAfterToday(split) {
+              const n = split?.days.length;
+              if (!n) return null;
+              const from = weekly(split) ? weekdayIndex() + 1 : S.pos + (plannedToday(split) ? 1 : 0);
+              for (let k = 0; k < n; k++) {
+                const d = split.days[(from + k) % n];
+                if (d) return d;
+              }
+              return null;
             }
 
             function advanceAfter(workoutId) {
@@ -2461,9 +2504,18 @@
                 return;
               }
 
-              const id = split?.days.length
-                ? split.days[Math.min(S.pos, split.days.length - 1)]
-                : S.workouts[0].id;
+              // already trained today: say so instead of offering the same workout again
+              const doneToday = S.sessions.filter((x) => x.finished && dayKey(x.date) === dayKey(Date.now()));
+              if (doneToday.length) {
+                const sets = doneToday.reduce((n, x) => n + x.ex.reduce((m, e) => m + e.sets.filter((y) => y.done).length, 0), 0);
+                const after = split?.days.length ? (weekly(split) ? nextAfterToday(split) : split.days.slice(S.pos).concat(split.days).find((d) => d)) : null;
+                app.innerHTML = `<div class="today">${weekCard()}${today}<h1>${L("doneToday")}</h1>
+            <p class="lines">${esc(doneToday.map((x) => x.name).join(", "))} · ${setsWord(sets)}${after ? `<br>${L("next", esc(dayName(after)))}` : ""}</p>
+            <div class="actions"><p class="center"><button class="link quiet" data-act="pick">${L("trainAnyway")}</button></p></div></div>`;
+                return;
+              }
+
+              const id = plannedToday(split);
               const w = id && workoutById(id);
               if (w) {
                 const named = w.exercises.filter((e) => e.name);
@@ -2474,9 +2526,7 @@
             <div class="actions"><button class="primary" data-act="start" data-id="${w.id}">${L("start")}</button>
             <p class="center"><button class="link quiet" data-act="pick">${L("different")}</button></p></div></div>`;
               } else {
-                const after =
-                  split.days.slice(S.pos + 1).find((d) => d) ??
-                  split.days.find((d) => d);
+                const after = nextAfterToday(split);
                 app.innerHTML = `<div class="today">${weekCard()}${today}<h1>${L("restDay")}</h1>
             <p class="lines">${after ? L("next", esc(dayName(after))) : ""}</p>
             <div class="actions"><button class="primary" data-act="skip-rest">${L("skipRest")}</button>
@@ -2606,13 +2656,13 @@
           ${
             split
               ? `<div class="label-row"><p class="label">${L("yourDays")}</p><button class="link" data-act="edit-split" data-id="${split.id}">${L("changeDays")}</button></div>
-          <div class="list days">
+          <div class="list days${weekly(split) ? " week-days" : ""}">
             ${
               split.days
                 .map((d, i) =>
                   d && workoutById(d)
-                    ? `<button class="chev" data-act="edit-workout" data-id="${d}"><span class="n">${i + 1}</span><span class="grow">${esc(dayName(d))}</span></button>`
-                    : `<div><span class="n">${i + 1}</span><span class="grow meta">${L("rest")}</span></div>`,
+                    ? `<button class="chev" data-act="edit-workout" data-id="${d}"><span class="n">${dayLabel(split, i)}</span><span class="grow">${esc(dayName(d))}</span></button>`
+                    : `<div><span class="n">${dayLabel(split, i)}</span><span class="grow meta">${L("rest")}</span></div>`,
                 )
                 .join("") || `<div><span class="meta">${L("noDays")}</span></div>`
             }
@@ -2678,11 +2728,11 @@
               app.innerHTML = `<div class="topbar"><button class="pill" data-act="back-plan">${L("back")}</button>
       </div>
           <input class="big-input" data-f="split-name" value="${esc(s.name)}" placeholder="${L("name")}">
-          <p class="meta">${L("orderHint")}</p>
-          <div class="list days">
+          <p class="meta">${L(weekly(s) ? "weekHint" : "orderHint")}</p>
+          <div class="list days${weekly(s) ? " week-days" : ""}">
             ${s.days
               .map(
-                (d, i) => `<div><span class="n">${i + 1}</span>
+                (d, i) => `<div><span class="n">${dayLabel(s, i)}</span>
               <select class="day" data-f="split-day" data-i="${i}" aria-label="${L("day", i + 1)}">${options(d)}</select>
               <button class="x" data-act="split-del-day" data-i="${i}" aria-label="${L("delete")} ${i + 1}">×</button></div>`,
               )
@@ -2967,7 +3017,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js, so each release replaces the cached copy.
-            const VERSION = 35;
+            const VERSION = 36;
             // The name people see in Settings.
             const RELEASE = "1.0";
 
@@ -3225,7 +3275,8 @@
               },
               "skip-rest"() {
                 const s = currentSplit();
-                S.pos = (S.pos + 1) % s.days.length;
+                if (weekly(s)) S.pull = { day: dayKey(Date.now()), id: nextAfterToday(s) };
+                else S.pos = (S.pos + 1) % s.days.length;
                 save();
                 render();
               },
