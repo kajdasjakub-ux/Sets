@@ -267,6 +267,9 @@
         align-items: center;
         min-height: 40px;
       }
+      .topbar + .date {
+        margin-top: 16px;
+      }
       .pill {
         background: var(--group);
         border-radius: 24px;
@@ -681,8 +684,8 @@
         top: 0;
         left: 0;
         right: 0;
-        height: calc(env(safe-area-inset-top, 0px) + 16px);
-        background: linear-gradient(var(--bg) calc(100% - 16px), transparent);
+        height: calc(env(safe-area-inset-top, 0px) + 6px);
+        background: linear-gradient(var(--bg) calc(100% - 6px), transparent);
         pointer-events: none;
         z-index: 3;
       }
@@ -828,10 +831,9 @@
         flex-direction: column;
         min-height: 100%;
       }
-      /* the list sits midway between the title and the buttons */
-      .today > .list,
-      .today > .lines {
-        margin: auto 0;
+      /* date, title and plan stay together, centred above the buttons */
+      .today > .date {
+        margin-top: auto;
       }
       .today > .date,
       .today > h1,
@@ -839,9 +841,10 @@
         text-align: center;
       }
       .today > h1 {
-        margin-bottom: 24px;
+        margin-bottom: 20px;
       }
       .today .actions {
+        margin-top: auto;
         padding-top: 24px;
       }
       .date + h1 {
@@ -894,6 +897,10 @@
       .chart {
         position: relative;
         margin-top: 16px;
+        padding: 8px 12px 4px 4px;
+        background: var(--card);
+        border: 1px solid var(--card-edge);
+        border-radius: 14px;
       }
       .chart svg {
         display: block;
@@ -903,12 +910,12 @@
       }
       .chart .axis {
         fill: var(--muted);
-        font-size: 11px;
+        font-size: 13px;
         font-variant-numeric: tabular-nums;
       }
       .chart .grid {
-        stroke: var(--line);
-        stroke-width: 0.5;
+        stroke: rgba(255, 255, 255, 0.14);
+        stroke-width: 1;
       }
       .chart .tip {
         position: absolute;
@@ -2627,9 +2634,9 @@
               });
 
             function drawChart(box, pts) {
-              const W = box.clientWidth || 340;
-              const H = 190;
-              const pad = { l: 40, r: 12, t: 30, b: 24 };
+              const W = box.clientWidth - 16 || 340;
+              const H = 180;
+              const pad = { l: 44, r: 12, t: 20, b: 26 };
               const xs = pts.map((p) => p.week);
               const ys = pts.map((p) => p.value);
               let x0 = Math.min(...xs),
@@ -2662,8 +2669,10 @@
             <text class="axis" x="${X(pts[0].week)}" y="${H - 6}" text-anchor="start">${short(pts[0].week)}</text>
             ${pts.length > 1 ? `<text class="axis" x="${X(pts[pts.length - 1].week)}" y="${H - 6}" text-anchor="end">${short(pts[pts.length - 1].week)}</text>` : ""}
             <line id="cross" x1="0" x2="0" y1="${pad.t - 6}" y2="${H - pad.b}" stroke="#8e8e93" stroke-width="1" visibility="hidden"/>
-            <path d="${line}" fill="none" stroke="#8e8fe8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-            ${pts.map((p) => `<circle cx="${X(p.week)}" cy="${Y(p.value)}" r="4.5" fill="#8e8fe8" stroke="#000" stroke-width="2"/>`).join("")}
+            <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8e8fe8" stop-opacity=".35"/><stop offset="1" stop-color="#8e8fe8" stop-opacity="0"/></linearGradient></defs>
+            ${pts.length > 1 ? `<path d="${line}L${X(pts[pts.length - 1].week).toFixed(1)},${H - pad.b}L${X(pts[0].week).toFixed(1)},${H - pad.b}Z" fill="url(#fade)"/>` : ""}
+            <path d="${line}" fill="none" stroke="#8e8fe8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+            ${pts.map((p) => `<circle cx="${X(p.week)}" cy="${Y(p.value)}" r="6" fill="#8e8fe8" stroke="#121214" stroke-width="3"/>`).join("")}
             <rect x="0" y="0" width="${W}" height="${H}" fill="transparent" id="hit"/>
           </svg><div class="tip" hidden></div>`;
               const svg = box.querySelector("svg");
