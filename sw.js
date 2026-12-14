@@ -1,4 +1,4 @@
-const CACHE = 'sets-v24';
+const CACHE = 'sets-v25';
 const FILES = ['./', 'index.html', 'icon.png'];
 
 self.addEventListener('install', (ev) => {
@@ -27,9 +27,4 @@ self.addEventListener('fetch', (ev) => {
       })
       .catch(() => caches.match(ev.request, { ignoreSearch: true }))
   );
-});
-
-self.addEventListener('notificationclick', (ev) => {
-  ev.notification.close();
-  ev.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => list[0]?.focus() ?? self.clients.openWindow('./')));
 });

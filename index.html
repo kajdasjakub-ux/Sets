@@ -438,9 +438,9 @@
       }
       .row {
         display: grid;
-        grid-template-columns: 22px minmax(0, 1fr) 96px 36px;
+        grid-template-columns: 22px minmax(0, 1fr) 88px 36px;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         min-height: 64px;
         border-top: 0.5px solid var(--line);
       }
@@ -490,17 +490,28 @@
       .step input {
         align-self: stretch;
       }
+      /* the number takes what the buttons leave, so 102,5 fits on a 375 px screen */
+      .row .step label {
+        flex: 1;
+        min-width: 0;
+        gap: 2px;
+      }
       .step input {
-        width: 54px;
+        width: 100%;
+        max-width: 64px;
+        min-width: 0;
         text-align: right;
         font-size: 20px;
         font-variant-numeric: tabular-nums;
+        /* room for the caret, so a lone digit isn't clipped while typing */
+        padding: 0 2px 0 0;
       }
       .box {
         padding: 0 10px;
       }
       .box input {
-        width: 30px;
+        width: 32px;
+        padding: 0 2px 0 0;
         font-size: 20px;
         text-align: right;
         font-variant-numeric: tabular-nums;
@@ -673,31 +684,40 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        padding: 24px 24px calc(var(--safe-b) + 40px);
+        padding: calc(env(safe-area-inset-top, 0px) + 32px) 24px
+          calc(var(--safe-b) + 32px);
       }
+      /* title at the top, time in the middle, buttons within thumb reach at the bottom */
       #timer.big .cap {
-        font-size: 22px;
-        font-weight: 600;
+        font-size: 34px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      #timer.big .mid {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
       }
       #timer.big .time {
-        width: 100%;
-        text-align: center;
-        font-size: min(30vw, 150px);
+        font-size: min(28vw, 150px);
         font-weight: 200;
         letter-spacing: -0.02em;
         font-variant-numeric: tabular-nums;
-        line-height: 1.1;
-        margin: 12px 0 4px;
+        line-height: 1;
       }
       #timer.big .sub {
         color: var(--muted);
-        font-size: 18px;
-        min-height: 26px;
+        font-size: 20px;
+        min-height: 28px;
+        margin-top: 16px;
       }
       #timer.big .adjs {
         display: flex;
-        gap: 14px;
-        margin: 40px 0 48px;
+        gap: 12px;
+        margin-bottom: 32px;
       }
       #timer.big .adjs button {
         background: var(--group);
@@ -707,7 +727,7 @@
       }
       #timer.big .circles {
         width: 100%;
-        max-width: 420px;
+        max-width: 300px;
         display: flex;
         justify-content: space-between;
       }
@@ -1053,7 +1073,6 @@
                   settings: {
                     autoStart: false,
                     sound: true,
-                    notify: false,
                     awake: true,
                     unit: "kg",
                     bothNames: false,
@@ -1493,7 +1512,6 @@
                 restTimer: "Rest timer",
                 autoStart: "Timer starts on its own",
                 sound: "Sound at the end",
-                notify: "Notification at the end",
                 awake: "Keep the screen on",
                 timerNote:
                   "Keep the app open. When the phone locks, the timer stops.",
@@ -1515,7 +1533,6 @@
                 resume: "Resume",
                 startBtn: "Start",
                 done: "Done",
-                restOver: "Rest is over",
                 finishQ: "Finish and save this workout?",
                 noTicks: "No sets are ticked. Finish anyway?",
                 loose: "Sets without a tick won’t be saved ({0}).",
@@ -1532,8 +1549,6 @@
                 openQ: "Open this backup? It replaces everything on this phone.",
                 openBtn: "Open",
                 notSets: "This file isn’t from Sets.",
-                notifOff:
-                  "Notifications are off for Sets. Turn them on in Settings > Notifications.",
                 newWorkout: "New workout",
                 workout: "Workout",
                 deleted: "Deleted",
@@ -1643,7 +1658,6 @@
                 restTimer: "Minutnik przerwy",
                 autoStart: "Rusza sam",
                 sound: "Dźwięk na koniec",
-                notify: "Powiadomienie na koniec",
                 awake: "Nie wygaszaj ekranu",
                 timerNote:
                   "Nie zamykaj aplikacji. Gdy telefon się zablokuje, minutnik staje.",
@@ -1666,7 +1680,6 @@
                 resume: "Wznów",
                 startBtn: "Start",
                 done: "Gotowe",
-                restOver: "Koniec przerwy",
                 finishQ: "Zakończyć i zapisać trening?",
                 noTicks: "Żadna seria nie jest zaznaczona. Zakończyć mimo to?",
                 loose: "Serie bez zaznaczenia nie zostaną zapisane ({0}).",
@@ -1683,8 +1696,6 @@
                 openQ: "Otworzyć kopię? Zastąpi wszystko na tym telefonie.",
                 openBtn: "Otwórz",
                 notSets: "Ten plik nie pochodzi z Sets.",
-                notifOff:
-                  "Powiadomienia dla Sets są wyłączone. Włącz je w Ustawieniach > Powiadomienia.",
                 newWorkout: "Nowy trening",
                 workout: "Trening",
                 deleted: "Usunięty",
@@ -1970,8 +1981,10 @@
                     : L("startBtn");
                 timerEl.innerHTML = `
             <p class="cap">${esc(caption)}</p>
-            <input class="time" inputmode="decimal" value="${clock(timeLeft())}" aria-label="${L("timeLeft")}" data-act="timer-edit">
-            <p class="sub">${esc(t.sub || "")}</p>
+            <div class="mid">
+              <p class="time" role="timer" aria-label="${L("timeLeft")}">${clock(timeLeft())}</p>
+              <p class="sub">${esc(t.sub || "")}</p>
+            </div>
             <div class="adjs">
               <button data-act="timer-minus" aria-label="−30 s">−30 s</button>
               <button data-act="timer-plus" aria-label="+30 s">+30 s</button>
@@ -1992,9 +2005,8 @@
               const t = S?.timer;
               if (!t || !t.endAt) return;
               const left = timeLeft();
-              const field = timerEl.querySelector(".time");
-              if (field && document.activeElement !== field)
-                field.value = clock(left);
+              const big = timerEl.querySelector(".time");
+              if (big) big.textContent = clock(left);
               const small = timerEl.querySelector(".time-s");
               if (small) small.textContent = clock(left);
               if (left <= 0) {
@@ -2004,84 +2016,39 @@
                 t.big = true;
                 save();
                 drawTimer();
-                alarm(t);
+                alarm();
               }
             }
 
-            // alarm: sound, notification, screen
+            // alarm: sound and screen
 
-            let beep = null;
-            let audioReady = false;
+            // Web Audio in an "ambient" session plays over music instead of stopping it, and
+            // unlike an audio element it never puts a Sets player on the lock screen.
+            let audio = null;
 
-            function beepUrl() {
-              const rate = 22050;
-              const tones = [0, 0.32, 0.64];
-              const len = Math.floor(rate * 1.1);
-              const buf = new ArrayBuffer(44 + len * 2);
-              const v = new DataView(buf);
-              const str = (o, s) =>
-                [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-              str(0, "RIFF");
-              v.setUint32(4, 36 + len * 2, true);
-              str(8, "WAVE");
-              str(12, "fmt ");
-              v.setUint32(16, 16, true);
-              v.setUint16(20, 1, true);
-              v.setUint16(22, 1, true);
-              v.setUint32(24, rate, true);
-              v.setUint32(28, rate * 2, true);
-              v.setUint16(32, 2, true);
-              v.setUint16(34, 16, true);
-              str(36, "data");
-              v.setUint32(40, len * 2, true);
-              for (let i = 0; i < len; i++) {
-                const t = i / rate;
-                const on = tones.some((s) => t >= s && t < s + 0.2);
-                const sample = on ? Math.sin(2 * Math.PI * 1046 * t) * 0.6 : 0;
-                v.setInt16(44 + i * 2, sample * 32767, true);
-              }
-              return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
-            }
-
-            // iOS only lets a page play sound after a tap, so prime the element on the tap
-            // that starts a timer. "ambient" mixes with music, so priming doesn't stop it.
+            // iOS only lets a page make sound after a tap, so this runs on the tap that starts a timer.
             function unlockAudio() {
-              if (audioReady || !S.settings.sound) return;
-              beep = beep || new Audio(beepUrl());
+              if (!S.settings.sound) return;
               if (navigator.audioSession) navigator.audioSession.type = "ambient";
-              beep.muted = true;
-              beep
-                .play()
-                .then(() => {
-                  beep.pause();
-                  beep.currentTime = 0;
-                  beep.muted = false;
-                  audioReady = true;
-                })
-                .catch(() => {});
+              audio ??= new (window.AudioContext || window.webkitAudioContext)();
+              if (audio.state !== "running") audio.resume().catch(() => {});
             }
 
-            // "playback" is a non-mixing session, which is what makes iOS pause other apps' music.
-            function alarm(t) {
-              if (S.settings.sound && beep) {
-                if (navigator.audioSession) navigator.audioSession.type = "playback";
-                beep.currentTime = 0;
-                beep.play().catch(() => {});
-              }
-              if (
-                S.settings.notify &&
-                "Notification" in window &&
-                Notification.permission === "granted"
-              ) {
-                navigator.serviceWorker?.ready
-                  .then((reg) =>
-                    reg.showNotification(L("restOver"), {
-                      body: t.sub ? `${t.label} · ${t.sub}` : t.label,
-                      tag: "sets-timer",
-                    }),
-                  )
-                  .catch(() => {});
-              }
+            function alarm() {
+              if (!S.settings.sound || audio?.state !== "running") return;
+              const now = audio.currentTime;
+              [0, 0.32, 0.64].forEach((at) => {
+                const tone = audio.createOscillator();
+                const gain = audio.createGain();
+                tone.frequency.value = 1046;
+                gain.gain.setValueAtTime(0.0001, now + at);
+                gain.gain.exponentialRampToValueAtTime(0.5, now + at + 0.01);
+                gain.gain.setValueAtTime(0.5, now + at + 0.18);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.2);
+                tone.connect(gain).connect(audio.destination);
+                tone.start(now + at);
+                tone.stop(now + at + 0.21);
+              });
             }
 
             let wakeLock = null;
@@ -2676,7 +2643,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
-            const VERSION = 24;
+            const VERSION = 25;
 
             function renderSettings() {
               const row = (k) =>
@@ -2699,7 +2666,7 @@
             ${row("bothNames")}
           </div>
           <p class="label">${L("restTimer")}</p>
-          <div class="list">${row("autoStart")}${row("sound")}${row("notify")}${row("awake")}</div>
+          <div class="list">${row("autoStart")}${row("sound")}${row("awake")}</div>
           <p class="note">${L("timerNote")}</p>
           <p class="label">${L("data")}</p>
           <div class="list">
@@ -3186,21 +3153,6 @@
               setting(el) {
                 const k = el.dataset.k;
                 S.settings[k] = !S.settings[k];
-                if (
-                  k === "notify" &&
-                  S.settings.notify &&
-                  "Notification" in window &&
-                  Notification.permission !== "granted"
-                ) {
-                  Notification.requestPermission().then((p) => {
-                    if (p !== "granted") {
-                      S.settings.notify = false;
-                      save();
-                      render();
-                      tell(L("notifOff"));
-                    }
-                  });
-                }
                 if (k === "sound" && S.settings.sound) unlockAudio();
                 save();
                 render();
@@ -3221,6 +3173,8 @@
             };
 
             document.addEventListener("click", (ev) => {
+              // iOS suspends sound when the app goes to the background; any tap wakes it again
+              if (audio && audio.state !== "running") audio.resume().catch(() => {});
               const tab = ev.target.closest("[data-tab]");
               if (tab) {
                 go(tab.dataset.tab);
@@ -3234,21 +3188,8 @@
             document.addEventListener("change", (ev) => {
               const el = ev.target;
               const f = el.dataset.f;
-              if (!f && el.dataset.act !== "timer-edit") return;
+              if (!f) return;
               const i = +el.dataset.i;
-
-              if (el.dataset.act === "timer-edit") {
-                const sec = parseDuration(el.value);
-                if (sec != null && S.timer) {
-                  S.timer.total = sec;
-                  S.timer.left = sec;
-                  S.timer.rang = false;
-                  if (S.timer.endAt) S.timer.endAt = Date.now() + sec * 1000;
-                  save();
-                }
-                drawTimer();
-                return;
-              }
 
               if (f === "w" || f === "r") {
                 const { x, k } = sessionSet(el);
