@@ -828,16 +828,24 @@
         flex-direction: column;
         min-height: 100%;
       }
-      /* Today: a bigger date and title, the plan right under them */
-      .today > .date {
-        font-size: 17px;
+      /* the list sits midway between the title and the buttons */
+      .today > .list,
+      .today > .lines {
+        margin: auto 0;
+      }
+      .today > .date,
+      .today > h1,
+      .today > .lines {
+        text-align: center;
       }
       .today > h1 {
-        font-size: 40px;
+        margin-bottom: 24px;
       }
       .today .actions {
-        margin-top: auto;
         padding-top: 24px;
+      }
+      .date + h1 {
+        margin-top: 12px;
       }
       .alt {
         color: var(--muted);
