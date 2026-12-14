@@ -2936,8 +2936,10 @@
 
             // settings & data
 
-            // Same number as CACHE in sw.js; shown in Settings to tell which version a phone runs.
+            // Same number as CACHE in sw.js, so each release replaces the cached copy.
             const VERSION = 34;
+            // The name people see in Settings.
+            const RELEASE = "1.0";
 
             function renderSettings() {
               const row = (k) =>
@@ -2974,7 +2976,7 @@
           </div>
           <p class="note">${L(memoryOnly ? "cantSave" : "onlyHere")}</p>
           <p class="center"><button class="link quiet" data-act="erase">${L("deleteAll")}</button></p>
-          <p class="center version">Sets ${VERSION} final</p>`;
+          <p class="center version" title="${VERSION}">Sets ${RELEASE}</p>`;
             }
 
             function download(name, text, type) {
