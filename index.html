@@ -50,8 +50,8 @@
         --line: rgba(255, 255, 255, 0.1);
         --text: #f2f2f7;
         --muted: #8e8e93;
-        --quiet: rgba(255, 255, 255, 0.45);
-        --faint: #5a5a5e;
+        --quiet: rgba(255, 255, 255, 0.58);
+        --faint: #6c6c71;
         --accent: #8e8fe8;
         /* the accent at low strength, behind accent-coloured text */
         --accent-dim: #24244a;
@@ -219,9 +219,11 @@
         font-variant-numeric: tabular-nums;
       }
       .version {
-        color: var(--faint);
+        color: var(--muted);
         font-size: 13px;
+        line-height: 1.5;
         margin-top: 24px;
+        text-align: center;
       }
       .date {
         color: var(--muted);
@@ -259,7 +261,7 @@
         margin-top: 16px;
       }
       .note {
-        color: var(--faint);
+        color: var(--muted);
         font-size: 13px;
         margin: 8px var(--inset) 0;
       }
@@ -411,6 +413,8 @@
         font-weight: 700;
         width: 100%;
         letter-spacing: -0.02em;
+        /* a field has 2 px at the sides of its own, which put the name out of line */
+        padding: 1px 0;
         margin: 6px 0 8px;
       }
       .mini {
@@ -731,6 +735,12 @@
         width: 52px;
         text-align: center;
       }
+      .list .step .val {
+        min-width: 52px;
+        text-align: center;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
 
       .check {
         width: 34px;
@@ -917,7 +927,7 @@
         right: 0;
         bottom: 0;
         height: calc(var(--tabs-h) + 28px);
-        background: linear-gradient(transparent, rgba(0, 0, 0, 0.9) 55%);
+        background: linear-gradient(transparent, #000 60%);
         pointer-events: none;
         z-index: 1;
       }
@@ -1003,6 +1013,23 @@
       #timer.big.ring .time,
       #timer.big.ring .cap {
         color: var(--accent);
+      }
+      #timer.big .ctl button:disabled {
+        opacity: 0.35;
+      }
+      /* the whole screen glows three times, to be noticed from the bench with the sound off */
+      #timer.big.ring {
+        animation: glow 1.1s ease-in-out 3;
+      }
+      @keyframes glow {
+        50% {
+          background: var(--accent-dim);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #timer.big.ring {
+          animation: none;
+        }
       }
 
       /* Floating tab bar. The selected tab sits in a dark pill that glides to the next
@@ -1097,8 +1124,10 @@
           0 6px 20px rgba(142, 143, 232, 0.22);
       }
       .primary,
-      #timer .play {
+      #timer .play,
+      #timer.big .ctl .go.done {
         background: linear-gradient(180deg, #a6a7ef, var(--accent) 60%);
+        color: #000;
       }
       #timer.big .ctl .go.pause {
         background: linear-gradient(180deg, #fff, #e6e6ec);
@@ -1165,6 +1194,38 @@
         color: var(--accent);
         font-size: 15px;
         margin-top: 2px;
+      }
+      /* more weight, one tap away */
+      .raise {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 36px;
+        margin-top: 8px;
+        color: var(--accent);
+        font-size: 15px;
+      }
+      .raise button {
+        position: relative;
+        height: 36px;
+        padding: 0 16px;
+        border-radius: 18px;
+        background: var(--accent-dim);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      /* 48 px tall to tap */
+      .raise button::before {
+        content: "";
+        position: absolute;
+        inset: -6px 0;
+      }
+      .add-set {
+        width: 100%;
+        min-height: 48px;
+        border-top: 0.5px solid var(--line);
+        color: var(--accent);
+        font-size: 15px;
       }
       /* ready-plan steps: more air between title, list, note and button */
       .steps h1 {
@@ -1262,6 +1323,16 @@
         margin: 12px auto 0;
         max-width: 300px;
         line-height: 1.4;
+      }
+      .onboard .install {
+        max-width: 340px;
+        margin-top: 24px;
+        padding: 14px 18px;
+        background: var(--card);
+        border: 1px solid var(--card-edge);
+        border-radius: 16px;
+        color: var(--text);
+        font-size: 15px;
       }
       .onboard .link {
         display: block;
@@ -1477,7 +1548,13 @@
             function save() {
               try {
                 const raw = JSON.stringify(S);
-                localStorage.setItem(KEY, raw);
+                try {
+                  localStorage.setItem(KEY, raw);
+                } catch {
+                  // full: the copy from before the last opened file is the one to give up
+                  localStorage.removeItem(BEFORE);
+                  localStorage.setItem(KEY, raw);
+                }
                 saved = raw;
                 memoryOnly = false;
               } catch {
@@ -1501,10 +1578,27 @@
               render();
             }
 
+            // What was here before a file replaced it, kept for a week: "time|state"
+            const BEFORE = KEY + ".before";
+            const WEEK = 7 * 864e5;
+            function readBefore() {
+              try {
+                const text = localStorage.getItem(BEFORE) ?? "";
+                if (Date.now() - parseInt(text, 10) < WEEK) return text.slice(text.indexOf("|") + 1);
+                localStorage.removeItem(BEFORE);
+              } catch {}
+              return null;
+            }
+            function keepBefore() {
+              try {
+                if (S) localStorage.setItem(BEFORE, Date.now() + "|" + JSON.stringify(S));
+              } catch {}
+            }
+
             const uid = () => Math.random().toString(36).slice(2, 10);
 
             const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
-            const LIMITS = { sets: [1, 10], rest: [0, 3600], min: [1, 999], speed: [0, 99], incline: [0, 99] };
+            const LIMITS = { sets: [1, 10], rest: [0, 3600], step: [2.5, 20], min: [1, 999], speed: [0, 99], incline: [0, 99] };
 
             // Builds the app's state, with a default for whatever is missing. Everything read back,
             // from the phone or from a file someone sent, goes through here, so a damaged file
@@ -1549,6 +1643,7 @@
                   name: text(e.name),
                   sets: number(e.sets, ...LIMITS.sets, 2),
                   rest: number(e.rest, ...LIMITS.rest, 120),
+                  step: number(e.step, ...LIMITS.step, undefined),
                   warmup: !!e.warmup,
                 })),
               }));
@@ -1574,6 +1669,7 @@
                   ...range(e),
                   name: text(e.name),
                   rest: number(e.rest, ...LIMITS.rest, 120),
+                  step: number(e.step, ...LIMITS.step, undefined),
                   warm: WARMUP.map((_, i) => !!e.warm?.[i]),
                   last: last(e),
                   sets: list(e.sets).map(set),
@@ -1897,9 +1993,14 @@
               const half = Math.round(lb * 2) / 2;
               return kg(Math.abs(lb - half) < 0.01 ? half : Math.round(lb));
             };
-            // one step up; in lb that means the next multiple of 5
-            const nextWeight = (n) =>
-              isLb() ? ((Math.floor((n * LB + 0.05) / 5) + 1) * 5) / LB : n + KG_STEP;
+            // How much to add once every set reaches the top of the range: 5 kg unless the exercise says
+            // otherwise. Lateral raises use dumbbells, where 5 kg is too big a jump.
+            const stepOf = (e) =>
+              e.step ?? (GLOSSARY["lateral-raise"].some((n) => nameKey(n) === nameKey(e.name)) ? 2.5 : 5);
+            // in lb the step is round too: 5 kg is 10 lb, 2,5 kg is 5 lb
+            const stepText = (step) => `${kg(isLb() ? step * 2 : step)} ${unit()}`;
+            const addStep = (n, step) =>
+              isLb() ? (Math.floor((n * LB + 0.05) / 5) * 5 + step * 2) / LB : n + step;
             // warm-ups go down to a whole 5 kg (or 5 lb): 47,5 becomes 45, since many machines and
             // dumbbells have nothing in between
             const floorW = (n) =>
@@ -1937,7 +2038,7 @@
               sessions.reduce((n, s) => n + s.ex.reduce((m, e) => m + doneSets(e).length, 0), 0);
             const nameKey = (name) => name.trim().toLowerCase();
 
-            // Every finished workout that has this exercise, oldest first: [{ date, sets }]
+            // Every finished workout that has this exercise, oldest first: [{ date, sets, all }]
             function setsOf(name) {
               const key = nameKey(name);
               if (!key) return [];
@@ -1947,7 +2048,8 @@
                 for (const e of s.ex) {
                   if (nameKey(e.name) !== key) continue;
                   const sets = doneSets(e);
-                  if (sets.length) found.push({ date: s.date, sets });
+                  // all: every planned set was done, a set added on the day doesn't count
+                  if (sets.length) found.push({ date: s.date, sets, all: e.sets.every((x) => x.done || x.extra) });
                 }
               }
               return found;
@@ -1955,9 +2057,11 @@
 
             // What a new log of an exercise starts with: last time's sets, and its weights filled in.
             function startSets(name, count) {
-              const last = lastSetsFor(name);
+              const log = setsOf(name).at(-1);
+              const last = log?.sets;
               return {
                 last: last?.map((x) => ({ w: x.w, r: x.r })) ?? null,
+                lastAll: log?.all,
                 warm: WARMUP.map(() => false),
                 sets: Array.from({ length: count }, (_, k) => ({
                   w: last ? (last[k] ?? last.at(-1)).w : null,
@@ -1967,8 +2071,11 @@
               };
             }
 
-            function lastSetsFor(name) {
-              return setsOf(name).at(-1)?.sets ?? null;
+            // Time for more weight: every planned set reached the top of the range last time.
+            // The weight to try for each set, or null.
+            function heavier(e) {
+              if (!e.last || e.lastAll === false || !e.last.every((x) => x.r >= e.repMax && x.w > 0)) return null;
+              return e.sets.map((_, k) => addStep((e.last[k] ?? e.last.at(-1)).w, stepOf(e)));
             }
 
             // 0 kg means bodyweight, so the reps are what counts
@@ -2029,10 +2136,10 @@
               return new Promise((done) => {
                 const box = document.createElement("div");
                 box.className = "sheet";
-                box.innerHTML = `<div class="sheet-card" role="dialog" aria-modal="true">
+                box.innerHTML = `<div class="sheet-card" role="alertdialog" aria-modal="true" aria-label="${esc(text)}">
             <p>${esc(text).replace(/\n/g, "<br>")}</p>
             <div class="sheet-btns">
-              ${opts.only ? "" : `<button data-r="0">${L("back")}</button>`}
+              ${opts.only ? "" : `<button data-r="0">${opts.no ?? L("back")}</button>`}
               <button data-r="1" class="${opts.danger ? "danger" : "ok"}">${esc(ok)}</button>
             </div></div>`;
                 box.addEventListener("click", (ev) => {
@@ -2121,6 +2228,8 @@
                 bestOne: "Best set. Do it again next week and a line appears.",
                 past: "Past workouts",
                 showAll: "Show all",
+                edit: "Edit",
+                editHint: "Clear the reps to remove a set.",
                 weekOf: "Week of {0}",
                 total: "Total",
                 totalMeta: "Stronger than when you started, averaged over {0}.",
@@ -2133,12 +2242,16 @@
                 sound: "Sound at the end",
                 awake: "Keep the screen on",
                 timerNote:
-                  "Keep the app open. When the phone is locked, the timer makes no sound.",
+                  "Keep the app open. There is no sound when the phone is locked or an iPhone is on silent.",
                 data: "Your data",
                 backup: "Save a backup",
                 share: "Send my plan to someone",
                 open: "Open a backup or plan",
+                undoOpen: "Undo opening the file",
+                undoOpenQ: "Go back to how Sets was before you opened the file? Anything logged since then will be gone.",
+                undo: "Undo",
                 onlyHere: "Your data is only on this phone.",
+                install: "Add Sets to your Home Screen first: tap Share, then Add to Home Screen. Safari can delete your workouts if you don’t open the page for a week.",
                 cantSave: "This browser can’t save. Add Sets to your Home Screen.",
                 saveFailed: "Saving didn’t work, the phone may be out of space. Save a backup in Settings so you don’t lose anything.",
                 deleteAll: "Delete everything",
@@ -2151,6 +2264,9 @@
                 lastWeek: "Last week",
                 improved: "Most improved: {0}",
                 close: "Close",
+                oops: "Something went wrong",
+                oopsText: "Your workouts are still saved on this phone.",
+                restart: "Start Sets again",
                 language: "Language",
                 nextSet: "Next: set {0}",
                 nextEx: "Next: {0}",
@@ -2170,6 +2286,9 @@
                 deleteSessionQ: "Delete this workout from your history?",
                 deleteWorkoutQ: "Delete this workout? Your history stays.",
                 deleteExQ: "Delete this exercise? Your history stays.",
+                renameQ: "“{0}” is in your past workouts too. Rename it everywhere, so its weights and progress carry on?",
+                everywhere: "Everywhere",
+                justHere: "Only here",
                 eraseQ: "Delete your plan and all your workouts from this phone?",
                 eraseQ2: "Are you sure? Without a backup there’s no way back.",
                 usePlanQ: "Use this plan? It replaces your plan. Your history stays.",
@@ -2209,6 +2328,11 @@
                 bothNames: "Exercise names in both languages",
                 units: "Units",
                 tryMore: "Try {0} today",
+                addWeight: "Add {0}",
+                moreThanLast: "{0} more than last time",
+                goUp: "Add weight",
+                goUpWhen: "When every set reaches {0} reps",
+                addSet: "Add set",
               },
               pl: {
                 tabToday: "Dziś",
@@ -2280,6 +2404,8 @@
                   "Najlepsza seria. Zrób to ćwiczenie w przyszłym tygodniu, a pojawi się wykres.",
                 past: "Poprzednie treningi",
                 showAll: "Pokaż wszystkie",
+                edit: "Edytuj",
+                editHint: "Usuń powtórzenia, żeby skasować serię.",
                 weekOf: "Tydzień od {0}",
                 total: "Łącznie",
                 totalMeta: "Tyle siły więcej niż na początku, średnia z {0}.",
@@ -2292,12 +2418,16 @@
                 sound: "Dźwięk na koniec",
                 awake: "Nie wygaszaj ekranu",
                 timerNote:
-                  "Nie zamykaj aplikacji. Przy zablokowanym telefonie minutnik nie zadzwoni.",
+                  "Nie zamykaj aplikacji. Minutnik nie zadzwoni, gdy telefon jest zablokowany albo iPhone wyciszony.",
                 data: "Twoje dane",
                 backup: "Zrób kopię zapasową",
                 share: "Wyślij komuś swój plan",
                 open: "Otwórz kopię lub plan",
+                undoOpen: "Cofnij otwarcie pliku",
+                undoOpenQ: "Wrócić do stanu sprzed otwarcia pliku? Wszystko, co od tego czasu zapisano, zniknie.",
+                undo: "Cofnij",
                 onlyHere: "Twoje dane są tylko na tym telefonie.",
+                install: "Najpierw dodaj Sets do ekranu początkowego: stuknij Udostępnij i wybierz dodanie do ekranu. Safari może usunąć treningi, jeśli przez tydzień nie otworzysz strony.",
                 cantSave:
                   "Ta przeglądarka nie zapisuje danych. Dodaj Sets do ekranu początkowego.",
                 saveFailed: "Nie udało się zapisać, może brakuje miejsca w telefonie. Zrób kopię zapasową w Ustawieniach, żeby nic nie stracić.",
@@ -2311,6 +2441,9 @@
                 lastWeek: "Zeszły tydzień",
                 improved: "Największy postęp: {0}",
                 close: "Zamknij",
+                oops: "Coś poszło nie tak",
+                oopsText: "Twoje treningi nadal są zapisane na tym telefonie.",
+                restart: "Uruchom Sets ponownie",
                 language: "Język",
                 nextSet: "Teraz seria {0}",
                 nextEx: "Teraz: {0}",
@@ -2330,6 +2463,9 @@
                 deleteSessionQ: "Usunąć ten trening z historii?",
                 deleteWorkoutQ: "Usunąć ten trening z planu? Historia zostanie.",
                 deleteExQ: "Usunąć to ćwiczenie z planu? Historia zostanie.",
+                renameQ: "„{0}” jest też w poprzednich treningach. Zmienić nazwę wszędzie, żeby zachować ciężary i postępy?",
+                everywhere: "Wszędzie",
+                justHere: "Tylko tutaj",
                 eraseQ: "Usunąć plan i wszystkie treningi z tego telefonu?",
                 eraseQ2: "Na pewno? Bez kopii zapasowej nie da się tego odzyskać.",
                 usePlanQ: "Użyć tego planu? Zastąpi obecny plan, historia zostanie.",
@@ -2368,6 +2504,11 @@
                 bothNames: "Nazwy ćwiczeń w obu językach",
                 units: "Jednostki",
                 tryMore: "Dziś spróbuj {0}",
+                addWeight: "Dodaj {0}",
+                moreThanLast: "{0} więcej niż ostatnio",
+                goUp: "Dokładanie ciężaru",
+                goUpWhen: "Gdy każda seria ma {0} powt.",
+                addSet: "Dodaj serię",
                 timeLeft: "Pozostały czas",
               },
             };
@@ -2495,6 +2636,7 @@
                   name: e.name,
                   ref: e.ref,
                   rest: e.rest,
+                  step: e.step,
                   repMin: e.repMin,
                   repMax: e.repMax,
                   warmup: e.warmup,
@@ -2528,17 +2670,22 @@
               celebrate(s);
             }
 
+            // "8 sets · 52 min", without the time if the workout was left open for hours
+            function summary(s) {
+              const mins = s.end ? Math.round((Date.parse(s.end) - Date.parse(s.date)) / 60000) : 0;
+              return setsWord(countSets([s])) + (mins > 0 && mins < 600 ? ` · ${mins} min` : "");
+            }
+
             // A moment to enjoy the finish: a ring and tick draw in, dots burst out,
             // then it fades by itself (or on a tap).
             function celebrate(s) {
-              const mins = s.end ? Math.round((Date.parse(s.end) - Date.parse(s.date)) / 60000) : 0;
               const dots = Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg"></i>`).join("");
               const el = document.createElement("div");
               el.className = "celebrate";
               el.innerHTML = `<div class="burst">${dots}<svg viewBox="0 0 120 120" aria-hidden="true">
             <circle cx="60" cy="60" r="52"/><path d="M38 62 l15 15 l30 -32"/></svg></div>
           <p class="big">${L("doneToday")}</p>
-          <p>${esc(s.name)} · ${setsWord(countSets([s]))}${mins > 0 && mins < 600 ? ` · ${mins} min` : ""}</p>`;
+          <p>${esc(s.name)} · ${summary(s)}</p>`;
               const close = () => {
                 el.classList.add("out");
                 setTimeout(() => el.remove(), 300);
@@ -2569,13 +2716,20 @@
             // timer
             // S.timer = { label, sub, total, endAt (ms, when running), left (sec, when paused), rang }
 
-            function setTimer(label, sub, seconds, run) {
+            function setTimer(label, sub, seconds, run, from) {
               // a rest of 0:00 means no timer
               S.timer =
-                seconds > 0 ? { label, sub, total: seconds, left: seconds, endAt: null, rang: false, big: false } : null;
+                seconds > 0
+                  ? { label, sub, from, total: seconds, left: seconds, endAt: null, rang: false, big: false }
+                  : null;
               if (run) startTimer();
               save();
               drawTimer();
+            }
+
+            // ticked by mistake: taking the tick back takes its rest back too
+            function dropTimer(from) {
+              if (S.timer?.from === from) stopTimer();
             }
 
             function timeLeft() {
@@ -2650,18 +2804,22 @@
               if (t.big) {
                 const playText = running
                   ? L("pause")
-                  : !t.rang && t.left > 0 && t.left < t.total
+                  : t.left > 0 && t.left < t.total
                     ? L("resume")
                     : L("startBtn");
                 timerEl.innerHTML = `
-            <div class="top"><button class="pill" data-act="${t.rang ? "timer-close" : "timer-hide"}">${t.rang ? L("done") : L("hide")}</button></div>
+            <div class="top">${t.rang ? "" : `<button class="pill" data-act="timer-hide">${L("hide")}</button>`}</div>
             <p class="cap">${esc(caption)}</p>
             <p class="sub">${esc(t.sub || "")}</p>
             <p class="time" role="timer" aria-label="${L("timeLeft")}">${clock(timeLeft())}</p>
             <div class="track"><div class="fill" style="width:${timerShare()}%"></div></div>
             <div class="ctl">
-              <button data-act="timer-minus">−30 s</button>
-              <button class="go ${running ? "pause" : ""}" data-act="${playAct}">${playText}</button>
+              <button data-act="timer-minus" ${t.rang ? "disabled" : ""}>−30 s</button>
+              ${
+                t.rang
+                  ? `<button class="go done" data-act="timer-close">${L("done")}</button>`
+                  : `<button class="go ${running ? "pause" : ""}" data-act="${playAct}">${playText}</button>`
+              }
               <button data-act="timer-plus">+30 s</button>
             </div>`;
                 keepBack();
@@ -2714,7 +2872,10 @@
             }
 
             function alarm() {
-              if (!S.settings.sound || audio?.state !== "running") return;
+              if (!S.settings.sound) return;
+              // Android only, an iPhone doesn't let web apps vibrate
+              navigator.vibrate?.([200, 120, 200, 120, 200]);
+              if (audio?.state !== "running") return;
               const now = audio.currentTime;
               [0, 0.32, 0.64].forEach((at) => {
                 const tone = audio.createOscillator();
@@ -2788,7 +2949,7 @@
             // Buttons have a little physics, like iOS 26. Glass buttons swell by a few
             // points and catch the light while held, then spring back with a small bounce.
             // Round ticks and steppers squash instead, as if pushed in.
-            const SWELL = ".pill, .primary, #timer.big .ctl button, #timer .play, #timer .open";
+            const SWELL = ".pill, .primary, .raise button, #timer.big .ctl button, #timer .play, #timer .open";
             const SQUASH = ".check, .step button, .toggle";
             function setupPress() {
               const springs = new Map();
@@ -2859,7 +3020,27 @@
             // the day on screen, to notice when the app comes back on another one
             let shownDay = 0;
 
+            // Whatever goes wrong in a screen, the workouts stay reachable: a way out and a backup.
             function render() {
+              // a redraw replaces the button that was pressed, so keyboard and screen reader users
+              // get their place back
+              const was = document.activeElement;
+              const same =
+                was?.tagName === "BUTTON" && app.contains(was)
+                  ? Object.entries(was.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("")
+                  : "";
+              try {
+                draw();
+              } catch (err) {
+                console.error(err);
+                app.innerHTML = `<div class="today"><h1 class="oops">${L("oops")}</h1><p class="lines">${L("oopsText")}</p>
+            <div class="actions"><button class="primary" data-act="restart">${L("restart")}</button>
+            ${S ? `<p class="center"><button class="link" data-act="backup">${L("backup")}</button></p>` : ""}</div></div>`;
+              }
+              if (same) app.querySelector(same)?.focus({ preventScroll: true });
+            }
+
+            function draw() {
               shownDay = midnight(Date.now());
               document.documentElement.lang = lang;
               app.classList.remove("steps");
@@ -2918,6 +3099,10 @@
               app.scrollTop = 0;
             }
 
+            // Open as a page on an iPhone or iPad, not from the Home Screen. The two don't share data,
+            // so it's worth saying before the first workout.
+            const inSafari = navigator.standalone === false;
+
             const langButton = () =>
               `<button class="pill" data-act="lang" aria-label="${L("language")}">${lang === "pl" ? "English" : "Polski"}</button>`;
             const fmtDay = (iso) => {
@@ -2933,7 +3118,7 @@
               tabsEl.hidden = true;
               app.innerHTML = `<div class="onboard">
             <div class="topbar"><span></span>${langButton()}</div>
-            <div class="hello"><h1>Sets</h1><p>${L("obIntro")}</p></div>
+            <div class="hello"><h1>Sets</h1><p>${L("obIntro")}</p>${inSafari ? `<p class="install">${L("install")}</p>` : ""}</div>
             <div class="actions">
               <button class="primary" data-act="ob-sample">${L("obSample")}</button>
               <button class="link" data-act="ob-ready">${L("obReady")}</button>
@@ -3065,11 +3250,24 @@
         </div>`;
             }
 
+            // The hint keeps its height after the tap, so the sets below don't jump.
+            function raiseRow(e, i) {
+              const target = heavier(e);
+              if (!target) return "";
+              const open = e.sets.some((x, k) => !x.done && (x.w ?? 0) < target[k]);
+              const more = (e.sets[0].w ?? 0) - e.last[0].w;
+              if (!open && more > 0) return `<p class="raise">${L("moreThanLast", `${showW(more)} ${unit()}`)}</p>`;
+              const button = `<button data-act="raise" data-i="${i}">${L("addWeight", stepText(stepOf(e)))}</button>`;
+              return `<p class="raise">${open ? button : ""}${L("tryMore", `${showW(Math.max(...target))} ${unit()}`)}</p>`;
+            }
+
             function renderSession() {
               const s = activeSession();
               const firstTime = !S.sessions.some((x) => x.finished);
-              let html = `<h1>${esc(s.name)}</h1>`;
-              const stepText = isLb() ? "5 lb" : "2,5 kg";
+              // started on another day and never finished: say which, so it isn't taken for today's
+              const day = midnight(s.date) === midnight(Date.now()) ? "" : `<p class="date">${fmtDay(s.date)}</p>`;
+              let html = `${day}<h1>${esc(s.name)}</h1>`;
+              const tap = isLb() ? "5 lb" : "2,5 kg";
               if (firstTime) html += `<p class="meta">${L("firstHint")}</p>`;
               html += cardioRow(s.cardio.pre, "pre");
 
@@ -3078,11 +3276,6 @@
                   ? L("lastTime", e.last.map((x) => `${showW(x.w)} × ${x.r}`).join(", "))
                   : L("firstTime");
                 const alt = otherName(e);
-                // every set reached the top of the range last time: time for more weight
-                const up =
-                  e.last?.length && e.last.every((x) => x.r >= e.repMax && x.w > 0)
-                    ? nextWeight(Math.max(...e.last.map((x) => x.w)))
-                    : null;
                 const best = bestBefore(e.name);
                 const swappable = e.name && !e.sets.some((x) => x.done);
                 html += `<section class="ex">
@@ -3095,7 +3288,7 @@
             }
             ${e.was ? `<p class="alt">${esc(L("insteadOf", e.was))}</p>` : alt ? `<p class="alt">${esc(alt)}</p>` : ""}
             <p class="meta">${L("repRange", e.repMin, e.repMax)} · ${last}</p>
-            ${up ? `<p class="up">${L("tryMore", `${showW(up)} ${unit()}`)}</p>` : ""}
+            ${raiseRow(e, i)}
             <div class="sets">`;
                 if (e.warmup) {
                   WARMUP.forEach((_, k) => {
@@ -3109,11 +3302,14 @@
                 e.sets.forEach((x, k) => {
                   html += `<div class="row ${x.done ? "done" : ""}">
               ${setMark(x, k, best)}
-              <div class="step"><button data-act="w-" data-i="${i}" data-k="${k}" aria-label="−${stepText}">−</button><label><input data-f="w" data-i="${i}" data-k="${k}" inputmode="decimal" value="${showW(x.w)}" placeholder="0"><span class="unit">${unit()}</span></label><button data-act="w+" data-i="${i}" data-k="${k}" aria-label="+${stepText}">+</button></div>
+              <div class="step"><button data-act="w-" data-i="${i}" data-k="${k}" aria-label="−${tap}">−</button><label><input data-f="w" data-i="${i}" data-k="${k}" inputmode="decimal" value="${showW(x.w)}" placeholder="0"><span class="unit">${unit()}</span></label><button data-act="w+" data-i="${i}" data-k="${k}" aria-label="+${tap}">+</button></div>
               <label class="box"><input data-f="r" data-i="${i}" data-k="${k}" inputmode="numeric" value="${x.r ?? ""}" placeholder="${e.last?.[k]?.r ?? ""}"><span class="unit">${L("reps")}</span></label>
               <button class="check" data-act="set" data-i="${i}" data-k="${k}" aria-pressed="${!!x.done}" aria-label="${L("done")}"></button>
             </div>`;
                 });
+                // only once they're all ticked, so the screen stays calm until it's useful
+                if (e.sets.every((x) => x.done) && e.sets.length < LIMITS.sets[1])
+                  html += `<button class="add-set" data-act="sx-set" data-i="${i}">${L("addSet")}</button>`;
                 html += `</div></section>`;
               });
 
@@ -3130,14 +3326,27 @@
                 go("progress");
                 return;
               }
-              let html = `<div class="topbar"><button class="pill" data-act="back-progress">${L("back")}</button></div>
-          <p class="date">${fmtDay(s.date)}</p><h1>${esc(s.name)}</h1>`;
-              s.ex.forEach((e) => {
-                const done = e.sets.filter((x) => x.done);
-                if (done.length)
-                  html += `${e.name ? `<h2 class="hist">${esc(e.name)}</h2>` : ""}<div class="list sets-done">${done.map((x, k) => `<div><span class="n">${k + 1}</span><span class="grow">${liftText(x)}</span></div>`).join("")}</div>`;
+              let html = `<div class="topbar"><button class="pill" data-act="back-progress">${L("back")}</button><button class="pill" data-act="edit-history">${L(nav.edit ? "done" : "edit")}</button></div>
+                      <p class="date">${fmtDay(s.date)}</p><h1>${esc(s.name)}</h1><p class="meta">${summary(s)}</p>`;
+              s.ex.forEach((e, i) => {
+                // while editing, sets that were never ticked show too: typing their reps adds them
+                const rows = e.sets
+                  .map((x, k) =>
+                    nav.edit
+                      ? `<div><span class="n">${k + 1}</span><span class="grow"></span>
+                          <input class="mini" data-f="past-w" data-i="${i}" data-k="${k}" inputmode="decimal" value="${showW(x.w)}" placeholder="0" aria-label="${unit()}"><span class="meta">${unit()} ×</span>
+                          <input class="mini" data-f="past-r" data-i="${i}" data-k="${k}" inputmode="numeric" value="${x.done ? x.r : ""}" placeholder="–" aria-label="${L("repsLabel")}"></div>`
+                      : x.done
+                        ? `<div><span class="n">${k + 1}</span><span class="grow">${liftText(x)}</span></div>`
+                        : "",
+                  )
+                  .join("");
+                if (rows)
+                  html += `${e.name ? `<h2 class="hist">${esc(e.name)}</h2>` : ""}<div class="list sets-done">${rows}</div>`;
               });
-              html += `<p class="center"><button class="link quiet" data-act="delete-history" data-id="${esc(s.id)}">${L("deleteSession")}</button></p>`;
+              html += nav.edit
+                ? `<p class="note">${L("editHint")}</p>`
+                : `<p class="center"><button class="link quiet" data-act="delete-history" data-id="${esc(s.id)}">${L("deleteSession")}</button></p>`;
               app.innerHTML = html;
             }
 
@@ -3276,6 +3485,8 @@
               <input class="mini" data-f="ex-repMax" data-i="${i}" inputmode="numeric" value="${e.repMax}" aria-label="${L("repsLabel")}"></div>
             <div><span class="grow">${L("rest")}</span>
               <div class="step"><button data-act="ex-rest-" data-i="${i}" aria-label="−30 s">−</button><input data-f="ex-rest" data-i="${i}" inputmode="decimal" value="${clock(e.rest)}"><button data-act="ex-rest+" data-i="${i}" aria-label="+30 s">+</button></div></div>
+            <div><span class="grow">${L("goUp")}<div class="sub" id="go-up">${L("goUpWhen", e.repMax)}</div></span>
+              <div class="step"><button data-act="ex-step-" data-i="${i}" aria-label="−${stepText(KG_STEP)}">−</button><span class="val">${stepText(stepOf(e))}</span><button data-act="ex-step+" data-i="${i}" aria-label="+${stepText(KG_STEP)}">+</button></div></div>
             <div><span class="grow">${L("warmFirst")}<div class="sub">${L("warmHint")}</div></span>
               ${toggle(e.warmup, L("warmFirst"), `data-act="ex-warm" data-i="${i}"`)}</div>
           </div>
@@ -3511,9 +3722,9 @@
             // settings & data
 
             // Same number as CACHE in sw.js, so each release replaces the cached copy.
-            const VERSION = 44;
+            const VERSION = 45;
             // The name people see in Settings.
-            const RELEASE = "1.25";
+            const RELEASE = "1.5";
 
             function renderSettings() {
               const row = (k) =>
@@ -3547,10 +3758,11 @@
             <button class="chev" data-act="backup"><span class="grow">${L("backup")}</span></button>
             <button class="chev" data-act="share-plan"><span class="grow">${L("share")}</span></button>
             <button class="chev" data-act="import"><span class="grow">${L("open")}</span></button>
+            ${readBefore() ? `<button class="chev" data-act="undo-open"><span class="grow">${L("undoOpen")}</span></button>` : ""}
           </div>
-          <p class="note">${L(memoryOnly ? "cantSave" : "onlyHere")}</p>
+          <p class="note">${L(memoryOnly ? "cantSave" : inSafari ? "install" : "onlyHere")}</p>
           <p class="center"><button class="link quiet" data-act="erase">${L("deleteAll")}</button></p>
-          <p class="center version" title="${VERSION}">Sets ${RELEASE}</p>`;
+          <p class="version" title="${VERSION}">Sets ${RELEASE}<br>Jakub Kajdas</p>`;
             }
 
             // false when the share sheet was closed without sending the file anywhere
@@ -3613,9 +3825,11 @@
                 if (data.kind === "plan") {
                   if (S && !(await ask(L("usePlanQ"), L("usePlan")))) return;
                   const { workouts, splits, activeSplit, cardio } = data;
+                  keepBefore();
                   S = fresh({ ...S, workouts, splits, activeSplit, cardio: cardio ?? S?.cardio, pos: 0, fbAdded: true });
                 } else {
                   if (S && !(await ask(L("openQ"), L("openBtn"), { danger: true }))) return;
+                  keepBefore();
                   S = fresh({ ...data, kind: undefined, timer: null });
                 }
                 // the file may come from a phone in the other language
@@ -3645,10 +3859,31 @@
               return { e, x: e.sets[+el.dataset.k], k: +el.dataset.k };
             }
 
+            // Puts a typed weight or reps into a set. A ticked set needs its reps, and one without a
+            // weight is a bodyweight set.
+            function typeInto(x, field, text) {
+              const v = num(text);
+              if (field === "r") x.r = v == null ? null : clamp(Math.round(v), 0, 999);
+              else x.w = v == null ? null : clamp(isLb() ? v / LB : v, 0, 9999);
+              if (!x.r) x.done = false;
+              if (x.done) x.w ??= 0;
+            }
+
             function flag(el) {
               el.classList.remove("shake");
               void el.offsetWidth;
               el.classList.add("shake");
+            }
+
+            // Weights and progress go by the name, so a new name would start from nothing.
+            async function offerRename(old, name) {
+              const key = nameKey(old);
+              if (!name || nameKey(name) === key || !setsOf(old).length || setsOf(name).length) return;
+              if (!(await ask(L("renameQ", old), L("everywhere"), { no: L("justHere") }))) return;
+              for (const w of [...S.workouts.map((x) => x.exercises), ...S.sessions.map((x) => x.ex)])
+                for (const e of w) if (nameKey(e.name) === key) e.name = name;
+              save();
+              render();
             }
 
             function stepWeight(el, way) {
@@ -3662,7 +3897,7 @@
 
             function stepExercise(el, field, by) {
               const e = workoutById(nav.id).exercises[+el.dataset.i];
-              e[field] = clamp(e[field] + by, ...LIMITS[field]);
+              e[field] = clamp((field === "step" ? stepOf(e) : e[field]) + by, ...LIMITS[field]);
               save();
               render();
             }
@@ -3771,6 +4006,10 @@
               "open-history"(el) {
                 go("progress", "history", el.dataset.id, { exercise: nav.exercise, all: nav.all, from: app.scrollTop });
               },
+              "edit-history"() {
+                nav.edit = !nav.edit;
+                render();
+              },
               "all-history"() {
                 nav.all = true;
                 render();
@@ -3797,6 +4036,7 @@
                 // an empty weight shows as 0, so it counts as 0: a bodyweight set
                 x.w ??= 0;
                 x.done = !x.done;
+                if (!x.done) dropTimer(`${el.dataset.i}-${k}`);
                 if (x.done) {
                   const s = activeSession();
                   const i = +el.dataset.i;
@@ -3809,21 +4049,22 @@
                         : s.ex[i + 1].name
                           ? L("nextEx", s.ex[i + 1].name)
                           : "";
-                    setTimer(L("rest"), nextUp, e.rest, S.settings.autoStart);
+                    setTimer(L("rest"), nextUp, e.rest, S.settings.autoStart, `${i}-${k}`);
                   }
                 }
                 save();
                 render();
               },
               warm(el) {
-                const s = activeSession();
-                const e = s.ex[+el.dataset.i];
+                const i = +el.dataset.i;
                 const k = +el.dataset.k;
+                const e = activeSession().ex[i];
                 e.warm[k] = !e.warm[k];
+                if (!e.warm[k]) dropTimer(`${i}-warm-${k}`);
                 if (e.warm[k]) {
                   const nextUp =
                     k < WARMUP.length - 1 ? L("nextWarm") : L("nextSet", 1);
-                  setTimer(L("rest"), nextUp, WARMUP_REST, S.settings.autoStart);
+                  setTimer(L("rest"), nextUp, WARMUP_REST, S.settings.autoStart, `${i}-warm-${k}`);
                 }
                 save();
                 render();
@@ -3986,6 +4227,23 @@
                 save();
                 render();
               },
+              raise(el) {
+                const e = activeSession().ex[+el.dataset.i];
+                heavier(e).forEach((w, k) => {
+                  const x = e.sets[k];
+                  if (!x.done && (x.w ?? 0) < w) Object.assign(x, { w, auto: false });
+                });
+                save();
+                render();
+              },
+              "sx-set"(el) {
+                const { sets } = activeSession().ex[+el.dataset.i];
+                sets.push({ w: sets.at(-1).w, r: null, done: false, extra: true });
+                save();
+                render();
+              },
+              "ex-step-": (el) => stepExercise(el, "step", -KG_STEP),
+              "ex-step+": (el) => stepExercise(el, "step", KG_STEP),
               "ex-sets-": (el) => stepExercise(el, "sets", -1),
               "ex-sets+": (el) => stepExercise(el, "sets", 1),
               "ex-rest-": (el) => stepExercise(el, "rest", -TIME_STEP),
@@ -4006,12 +4264,24 @@
               },
               backup,
               "share-plan": sharePlan,
+              async "undo-open"() {
+                const before = readBefore();
+                if (!before || !(await ask(L("undoOpenQ"), L("undo"), { danger: true }))) return;
+                S = fresh(JSON.parse(before));
+                localStorage.removeItem(BEFORE);
+                matchSampleNames();
+                go("today");
+              },
+              restart() {
+                location.reload();
+              },
               async erase() {
                 if (!(await ask(L("eraseQ"), L("delete"), { danger: true }))) return;
                 if (!(await ask(L("eraseQ2"), L("delete"), { danger: true }))) return;
                 try {
                   localStorage.removeItem(KEY);
                   localStorage.removeItem(KEY + ".damaged");
+                  localStorage.removeItem(BEFORE);
                 } catch {}
                 saved = null;
                 S = null;
@@ -4057,15 +4327,8 @@
               // re-rendering here would steal focus from the field the user tapped next
               if (f === "w" || f === "r") {
                 const { e, x, k } = sessionSet(el);
-                const v = num(el.value);
-                if (f === "r") x.r = v == null ? null : clamp(Math.round(v), 0, 999);
-                else {
-                  x.w = v == null ? null : clamp(isLb() ? v / LB : v, 0, 9999);
-                  if (k) x.auto = false;
-                }
-                // a ticked set needs its reps, and without a weight it's a bodyweight set
-                if (!x.r) x.done = false;
-                if (x.done) x.w ??= 0;
+                typeInto(x, f, el.value);
+                if (f === "w" && k) x.auto = false;
                 el.value = f === "w" ? showW(x.w) : (x.r ?? "");
                 const row = el.closest(".row");
                 row.classList.toggle("done", x.done);
@@ -4084,6 +4347,15 @@
                 save();
                 return;
               }
+              if (f === "past-w" || f === "past-r") {
+                const x = S.sessions.find((s) => s.id === nav.id).ex[i].sets[+el.dataset.k];
+                // typing reps is what makes it a logged set
+                if (f === "past-r") x.done = true;
+                typeInto(x, f === "past-w" ? "w" : "r", el.value);
+                el.value = f === "past-w" ? showW(x.w) : x.done ? x.r : "";
+                save();
+                return;
+              }
               // a different exercise for today only: the plan keeps the old one
               if (f === "sx-swap") {
                 const e = activeSession().ex[i];
@@ -4096,8 +4368,8 @@
                     delete e.was;
                     delete e.planned;
                   } else {
-                    if (!e.was) Object.assign(e, { was: e.name, planned: { id: e.id, ref: e.ref } });
-                    Object.assign(e, { id: uid(), ref: undefined, name });
+                    if (!e.was) Object.assign(e, { was: e.name, planned: { id: e.id, ref: e.ref, step: e.step } });
+                    Object.assign(e, { id: uid(), ref: undefined, step: undefined, name });
                   }
                   Object.assign(e, startSets(e.name, e.sets.length));
                   save();
@@ -4116,6 +4388,7 @@
                 const found = !e.last && start.last;
                 if (found) {
                   e.last = start.last;
+                  e.lastAll = start.lastAll;
                   e.sets.forEach((x, k) => (x.w ??= start.sets[k].w));
                 }
                 save();
@@ -4144,7 +4417,11 @@
               if (f.startsWith("ex-")) {
                 const e = workoutById(nav.id).exercises[i];
                 const v = num(el.value);
-                if (f === "ex-name") e.name = el.value.trim();
+                if (f === "ex-name") {
+                  const old = e.name;
+                  e.name = el.value.trim();
+                  offerRename(old, e.name);
+                }
                 if (f === "ex-sets") {
                   if (v != null) e.sets = clamp(Math.round(v), ...LIMITS.sets);
                   el.value = e.sets;
@@ -4154,6 +4431,7 @@
                   if (reps && f === "ex-repMin") Object.assign(e, { repMin: reps, repMax: Math.max(e.repMax, reps) });
                   if (reps && f === "ex-repMax") Object.assign(e, { repMax: reps, repMin: Math.min(e.repMin, reps) });
                   for (const k of ["repMin", "repMax"]) app.querySelector(`[data-f="ex-${k}"]`).value = e[k];
+                  document.getElementById("go-up").textContent = L("goUpWhen", e.repMax);
                 }
                 if (f === "ex-rest") {
                   const sec = parseDuration(el.value);
@@ -4163,6 +4441,10 @@
               }
               save();
               refreshNameList();
+            });
+
+            document.addEventListener("keydown", (ev) => {
+              if (ev.key === "Escape") backButton()?.click();
             });
 
             // Select the whole number on focus so typing replaces it.
@@ -4189,7 +4471,7 @@
             let spare = false;
             const backButton = () =>
               document.querySelector(".sheet button") ??
-              (S?.timer?.big ? timerEl.querySelector(".pill") : app.querySelector('.topbar .pill:not([data-act="lang"])'));
+              (S?.timer?.big ? timerEl.querySelector(".pill, .done") : app.querySelector('.topbar .pill:not([data-act="lang"])'));
             function keepBack() {
               if (!android || spare || !backButton()) return;
               history.pushState(null, "");
