@@ -39,7 +39,8 @@
         --accent-dim: #24244a;
         --danger: #ff453a;
         --safe-b: env(safe-area-inset-bottom, 0px);
-        --tabs-h: calc(66px + var(--safe-b));
+        /* space the floating tab bar covers at the bottom */
+        --tabs-h: calc(max(12px, calc(var(--safe-b) - 8px)) + 64px);
         /* spacing: 8 inside a block, 12 to 16 between close things, 24 between blocks, 32 between sections */
         --pad: 16px;
         /* section labels line up with the text inside the cards */
@@ -129,12 +130,12 @@
         top: 0;
         left: 0;
         right: 0;
-        bottom: var(--tabs-h);
+        bottom: 0;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
         overscroll-behavior: contain;
         padding: calc(env(safe-area-inset-top, 0px) + 24px)
-          max(20px, calc(50% - 260px)) 32px;
+          max(20px, calc(50% - 260px)) calc(var(--tabs-h) + 32px);
       }
       body.working #app,
       body.start #app {
@@ -143,7 +144,7 @@
       }
       /* room for the small timer bar, only while it shows */
       body.timer-bar #app {
-        padding-bottom: 92px;
+        padding-bottom: calc(var(--tabs-h) + 92px);
       }
       body.working.timer-bar #app {
         padding-bottom: calc(var(--safe-b) + 98px);
@@ -962,32 +963,46 @@
         color: var(--accent);
       }
 
+      /* floating tab bar; the selected tab sits in a dark pill, and while it moves
+         the pill turns into a glass lens (see setupGlass) */
       #tabs {
         position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        height: var(--tabs-h);
-        padding: 6px max(8px, calc(50% - 280px)) var(--safe-b);
+        left: max(16px, calc(50% - 280px));
+        right: max(16px, calc(50% - 280px));
+        bottom: max(12px, calc(var(--safe-b) - 8px));
+        height: 64px;
+        padding: 4px;
         display: grid;
         grid-template-columns: repeat(4, 1fr);
-        background: #0c0c0d;
-        border-top: 0.5px solid var(--line);
+        border-radius: 32px;
+        background: rgba(30, 30, 32, 0.72);
+        -webkit-backdrop-filter: blur(20px) saturate(1.6);
+        backdrop-filter: blur(20px) saturate(1.6);
+        box-shadow:
+          inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+          0 8px 24px rgba(0, 0, 0, 0.45);
         z-index: 2;
+        touch-action: none;
       }
       #tabs[hidden] {
         display: none;
+      }
+      #tabs .bar-bg {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
       }
       #tabs button {
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 4px;
-        height: 54px;
+        gap: 3px;
+        height: 56px;
+        border-radius: 28px;
         font-size: 11px;
         font-weight: 500;
-        color: var(--muted);
+        color: var(--text);
         white-space: nowrap;
       }
       #tabs svg {
@@ -1001,6 +1016,80 @@
       }
       #tabs button.on {
         color: var(--accent);
+        background: rgba(0, 0, 0, 0.55);
+        transition: background-color 0.2s ease;
+      }
+      #tabs.moving button.on {
+        background-color: transparent;
+        color: var(--text);
+        transition: none;
+      }
+      #tabs.moving button.lit {
+        color: var(--accent);
+      }
+      #tabs {
+        transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
+      }
+      #tabs.moving {
+        transform: scale(1.025);
+      }
+      #tabs .lens {
+        position: absolute;
+        top: -6px;
+        left: 0;
+        height: 76px;
+        border-radius: 38px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+      #tabs.moving .lens {
+        opacity: 1;
+        transition: opacity 0.08s ease;
+      }
+      /* Liquid Glass, in three strengths. The tab bar is the heaviest: see-through, with
+         the WebGL lens. What floats over the page (the small timer bar) is frosted.
+         Buttons get a light glass: a faint fill, a bright top rim, and a spring when
+         pressed. Cards and lists stay solid, so text always reads well. */
+      .pill,
+      #timer.big .ctl button:not(.go) {
+        background: rgba(255, 255, 255, 0.08);
+        -webkit-backdrop-filter: blur(16px) saturate(1.5);
+        backdrop-filter: blur(16px) saturate(1.5);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.18),
+          inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+      }
+      .primary,
+      #timer .play,
+      #timer.big .ctl .go {
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.45),
+          inset 0 -1px 0 rgba(0, 0, 0, 0.12),
+          0 6px 20px rgba(142, 143, 232, 0.22);
+      }
+      .primary,
+      #timer .play {
+        background: linear-gradient(180deg, #a6a7ef, var(--accent) 60%);
+      }
+      #timer.big .ctl .go.pause {
+        background: linear-gradient(180deg, #fff, #e6e6ec);
+        box-shadow:
+          inset 0 1px 0 #fff,
+          0 6px 20px rgba(255, 255, 255, 0.08);
+      }
+      #timer.bar {
+        background: rgba(36, 36, 38, 0.84);
+        -webkit-backdrop-filter: blur(20px) saturate(1.6);
+        backdrop-filter: blur(20px) saturate(1.6);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.16),
+          inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+          0 8px 24px rgba(0, 0, 0, 0.45);
+      }
+      #tabs .lens.plain {
+        background: rgba(255, 255, 255, 0.12);
+        box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25);
       }
 
       .hist {
@@ -1241,6 +1330,49 @@
       }
       .list > button:active {
         background: rgba(255, 255, 255, 0.05);
+      }
+      /* with motion on, these get a spring instead of the dim-and-shrink above */
+      @media (prefers-reduced-motion: no-preference) {
+        .pill:active,
+        .primary:active,
+        .check:active,
+        .toggle:active,
+        .step button:active,
+        #timer .open:active,
+        #timer .play:active,
+        #timer.big .ctl button:active {
+          opacity: 1;
+        }
+      }
+
+      /* a new screen rises into place, a few rows at a time */
+      #app.enter > * {
+        animation: rise 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+      }
+      #app.enter > :nth-child(2) {
+        animation-delay: 0.03s;
+      }
+      #app.enter > :nth-child(3) {
+        animation-delay: 0.06s;
+      }
+      #app.enter > :nth-child(n + 4) {
+        animation-delay: 0.09s;
+      }
+      /* the small timer bar drops in from below with a little bounce */
+      #timer.bar.arrive {
+        animation: bar-in 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+      }
+      @keyframes bar-in {
+        from {
+          opacity: 0;
+          transform: translateY(24px) scale(0.94);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #app.enter > *,
+        #timer.bar.arrive {
+          animation: none;
+        }
       }
 
       .shake {
@@ -2380,7 +2512,8 @@
               timerEl.hidden = false;
               const running = !!t.endAt;
               const caption = t.rang ? L("timeUp") : t.label;
-              timerEl.className = (t.big ? "big" : "bar") + (t.rang ? " ring" : "");
+              // "arrive" stays on while the bar shows, so its drop-in plays once, not every redraw
+              timerEl.className = (t.big ? "big" : "bar arrive") + (t.rang ? " ring" : "");
               const playAct = running ? "timer-pause" : "timer-start";
               if (t.big) {
                 const playText = running
@@ -2493,18 +2626,279 @@
             function renderTabs() {
               const label = (k) => L("tab" + k[0].toUpperCase() + k.slice(1));
               if (!tabsEl.children.length) {
-                tabsEl.innerHTML = Object.keys(ICONS)
-                  .map(
-                    (k) => `<button data-tab="${k}">
+                tabsEl.innerHTML =
+                  '<div class="bar-bg"></div>' +
+                  Object.keys(ICONS)
+                    .map(
+                      (k) => `<button data-tab="${k}">
             <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span></span></button>`,
-                  )
-                  .join("");
+                    )
+                    .join("") +
+                  '<div class="lens"></div>';
+                setupGlass();
               }
-              for (const b of tabsEl.children) {
+              for (const b of tabsEl.querySelectorAll("button")) {
                 b.classList.toggle("on", b.dataset.tab === nav.tab);
                 b.classList.toggle("due", b.dataset.tab === "settings" && backupDays() != null);
                 b.lastElementChild.textContent = label(b.dataset.tab);
               }
+              glass?.refresh();
+            }
+
+            const GLASS_URL = "https://cdn.jsdelivr.net/npm/@ybouane/liquidglass/dist/index.js";
+            let glassLib = null;
+            const loadGlass = () => (glassLib ??= import(GLASS_URL).then((m) => m.LiquidGlass));
+
+            // Buttons have a little physics, like iOS 26. Glass buttons swell by a few
+            // points and catch the light while held, then spring back with a small bounce.
+            // Round ticks and steppers squash instead, as if pushed in.
+            const SWELL = ".pill, .primary, #timer.big .ctl button, #timer .play, #timer .open";
+            const SQUASH = ".check, .step button, .toggle";
+            function setupPress() {
+              const springs = new Map();
+              function animate(el, to) {
+                let sp = springs.get(el);
+                if (!sp) {
+                  const r = el.getBoundingClientRect();
+                  const squash = el.matches(SQUASH);
+                  sp = {
+                    k: 0,
+                    v: 0,
+                    to: 0,
+                    run: false,
+                    // swell by about 12 by 8 points whatever the size, so big buttons stay calm
+                    gx: squash ? -0.12 : 12 / r.width,
+                    gy: squash ? -0.12 : 8 / r.height,
+                  };
+                  springs.set(el, sp);
+                  el.style.transition = "filter 0.3s ease";
+                }
+                sp.to = to;
+                if (sp.run) return;
+                sp.run = true;
+                let last = performance.now();
+                const frame = (t) => {
+                  const dt = Math.min(0.032, (t - last) / 1000);
+                  last = t;
+                  sp.v += (520 * (sp.to - sp.k) - 22 * sp.v) * dt;
+                  sp.k += sp.v * dt;
+                  el.style.transform = `scale(${1 + sp.k * sp.gx}, ${1 + sp.k * sp.gy})`;
+                  if (Math.abs(sp.to - sp.k) > 0.002 || Math.abs(sp.v) > 0.02) {
+                    requestAnimationFrame(frame);
+                    return;
+                  }
+                  sp.run = false;
+                  if (sp.to === 0) {
+                    el.style.transform = "";
+                    el.style.transition = "";
+                    springs.delete(el);
+                  }
+                };
+                requestAnimationFrame(frame);
+              }
+              let held = null;
+              const up = () => {
+                if (!held) return;
+                held.style.filter = "";
+                animate(held, 0);
+                held = null;
+              };
+              const calm = matchMedia("(prefers-reduced-motion: reduce)");
+              document.addEventListener("pointerdown", (ev) => {
+                if (calm.matches) return;
+                const el = ev.target.closest(SWELL + ", " + SQUASH);
+                if (!el || el.closest("#tabs")) return;
+                held = el;
+                if (el.matches(SWELL)) el.style.filter = "brightness(1.2) saturate(1.1)";
+                animate(el, 1);
+              });
+              document.addEventListener("pointerup", up);
+              document.addEventListener("pointercancel", up);
+              document.addEventListener("scroll", up, true);
+            }
+
+            // The lens over the tab bar, modelled on iOS 26 tab bars. It rests hidden under
+            // the dark pill of the selected tab. A tap or a drag lifts it: it grows a little
+            // past the bar, the bar swells with it, it springs to the new tab, and then it
+            // sinks back into the pill. The refraction comes from LiquidGlass (WebGL);
+            // without it the lens is a plain sliding pill.
+            let glass = null;
+            function setupGlass() {
+              const lens = tabsEl.querySelector(".lens");
+              const buttons = [...tabsEl.querySelectorAll("button")];
+              let lg = null;
+
+              // spring state: x is the lens's left edge, in px from the bar's left edge
+              let x = 0;
+              let v = 0;
+              let target = 0;
+              let running = false;
+              let lastT = 0;
+              let drag = null;
+              let lit = null;
+
+              const PAD = 8;
+              const leftOf = (b) => b.offsetLeft - PAD;
+              const current = () => buttons.find((b) => b.classList.contains("on")) || buttons[0];
+              const under = () => {
+                const mid = x + lens.offsetWidth / 2;
+                return buttons.reduce((best, b) =>
+                  Math.abs(b.offsetLeft + b.offsetWidth / 2 - mid) <
+                  Math.abs(best.offsetLeft + best.offsetWidth / 2 - mid)
+                    ? b
+                    : best,
+                );
+              };
+              const draw = () => {
+                // fast lenses stretch along the way they move, and thin out a little
+                const st = Math.min(0.16, Math.abs(v) / 5000);
+                lens.style.transform = `translate(${x}px, 0) scale(${1 + st}, ${1 - st * 0.45})`;
+                // the tab under the lens takes the accent colour as the lens passes it
+                const u = under();
+                if (u !== lit) {
+                  lit?.classList.remove("lit");
+                  u.classList.add("lit");
+                  if (lg) for (const b of [lit, u]) if (b) lg.capture.captureElement(b, true).then(() => lg.markChanged(b));
+                  lit = u;
+                }
+                lg?.markChanged(lens);
+              };
+
+              function lift() {
+                lens.style.width = buttons[0].offsetWidth + PAD * 2 + "px";
+                tabsEl.classList.add("moving");
+              }
+              function sink() {
+                tabsEl.classList.remove("moving");
+                lit?.classList.remove("lit");
+                lit = null;
+                if (lg) for (const b of buttons) lg.capture.captureElement(b, true).then(() => lg.markChanged(b));
+              }
+
+              // a slightly bouncy spring: about 0.4 s to settle, one small overshoot
+              const STIFF = 380;
+              const DAMP = 26;
+              function step(t) {
+                const dt = Math.min(0.032, (t - lastT) / 1000 || 0.016);
+                lastT = t;
+                if (drag?.moved) {
+                  // under the finger the lens follows closely but not rigidly
+                  const nx = x + (target - x) * Math.min(1, dt * 22);
+                  v = (nx - x) / dt;
+                  x = nx;
+                } else {
+                  v += (STIFF * (target - x) - DAMP * v) * dt;
+                  x += v * dt;
+                }
+                draw();
+                if (drag || Math.abs(target - x) > 0.3 || Math.abs(v) > 4) {
+                  requestAnimationFrame(step);
+                } else {
+                  x = target;
+                  draw();
+                  running = false;
+                  sink();
+                }
+              }
+              function run() {
+                if (running) return;
+                running = true;
+                lastT = performance.now();
+                requestAnimationFrame(step);
+              }
+
+              function slide(from, to) {
+                if (!running) {
+                  x = leftOf(from);
+                  v = 0;
+                }
+                target = leftOf(to);
+                lift();
+                run();
+              }
+
+              const nearest = (clientX) => {
+                const r = tabsEl.getBoundingClientRect();
+                const i = Math.floor(((clientX - r.left) / r.width) * buttons.length);
+                return buttons[Math.max(0, Math.min(buttons.length - 1, i))];
+              };
+
+              tabsEl.addEventListener("pointerdown", (ev) => {
+                if (!ev.target.closest("button")) return;
+                drag = { startX: ev.clientX, moved: false, id: ev.pointerId };
+              });
+              tabsEl.addEventListener("pointermove", (ev) => {
+                if (!drag) return;
+                if (!drag.moved && Math.abs(ev.clientX - drag.startX) < 8) return;
+                if (!drag.moved) {
+                  drag.moved = true;
+                  tabsEl.setPointerCapture(drag.id);
+                  if (!running) x = leftOf(current());
+                  lift();
+                  run();
+                }
+                const r = tabsEl.getBoundingClientRect();
+                const w = lens.offsetWidth;
+                target = Math.max(-PAD, Math.min(r.width - w + PAD, ev.clientX - r.left - w / 2));
+              });
+              const end = (ev) => {
+                if (!drag) return;
+                const d = drag;
+                drag = null;
+                if (!d.moved) return;
+                const to = nearest(ev.clientX);
+                target = leftOf(to);
+                if (to.dataset.tab !== nav.tab) go(to.dataset.tab);
+                // a drag is not a tap: swallow the click that may follow it
+                const swallow = (e) => e.stopPropagation();
+                tabsEl.addEventListener("click", swallow, { capture: true, once: true });
+                setTimeout(() => tabsEl.removeEventListener("click", swallow, { capture: true }), 400);
+              };
+              tabsEl.addEventListener("pointerup", end);
+              tabsEl.addEventListener("pointercancel", end);
+
+              let last = null;
+              glass = {
+                refresh() {
+                  const now = current();
+                  if (last && last !== now && !tabsEl.hidden && !drag) slide(last, now);
+                  last = now;
+                },
+              };
+
+              loadGlass()
+                .then((LiquidGlass) => {
+                  lens.style.width = buttons[0].offsetWidth + PAD * 2 + "px";
+                  lens.dataset.config = JSON.stringify({
+                    cornerRadius: 38,
+                    zRadius: 20,
+                    refraction: 0.6,
+                    chromAberration: 0.1,
+                    edgeHighlight: 0.18,
+                    specular: 0.12,
+                    fresnel: 0.25,
+                    brightness: -0.04,
+                    shadowOpacity: 0.3,
+                    shadowSpread: 10,
+                    shadowOffsetY: 2,
+                  });
+                  return LiquidGlass.init({ root: tabsEl, glassElements: [lens] });
+                })
+                .then((instance) => {
+                  // LiquidGlass paints the scene behind the lens white first. Our bar is dark
+                  // and see-through, so paint it the colour the bar shows over the page.
+                  instance._prepareSceneCanvas = function (w, h) {
+                    const c = this._sceneCanvas;
+                    if (c.width !== w || c.height !== h) {
+                      c.width = w;
+                      c.height = h;
+                    }
+                    this._sceneCtx.fillStyle = "#161618";
+                    this._sceneCtx.fillRect(0, 0, w, h);
+                  };
+                  lg = instance;
+                })
+                .catch(() => lens.classList.add("plain"));
             }
 
             function render() {
@@ -2539,9 +2933,19 @@
               drawTimer();
             }
 
+            let enterTimer = 0;
             function go(tab, view, id, extra) {
+              const moved = tab !== nav.tab || view !== nav.view || id !== nav.id;
               nav = { tab, view, id, ...extra };
               render();
+              if (moved) {
+                // off again soon, or every later redraw (a ticked set) would replay it
+                clearTimeout(enterTimer);
+                app.classList.remove("enter");
+                void app.offsetWidth;
+                app.classList.add("enter");
+                enterTimer = setTimeout(() => app.classList.remove("enter"), 500);
+              }
               app.scrollTop = 0;
             }
 
@@ -3862,6 +4266,7 @@
               matchSampleNames();
             }
             render();
+            setupPress();
             if (S?.active) keepAwake();
             setInterval(tick, 250);
             navigator.storage?.persist?.().catch(() => {});
