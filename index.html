@@ -1006,8 +1006,8 @@
         color: var(--accent);
       }
 
-      /* floating tab bar; the selected tab sits in a dark pill, and while it moves
-         the pill turns into a glass lens (see setupGlass) */
+      /* Floating tab bar. The selected tab sits in a dark pill that glides to the next
+         tab. Only transform and colour animate, so the move stays on the compositor. */
       #tabs {
         position: fixed;
         left: max(16px, calc(50% - 280px));
@@ -1019,30 +1019,32 @@
         grid-template-columns: repeat(4, 1fr);
         border-radius: 32px;
         z-index: 2;
-        touch-action: none;
-      }
-      #tabs[hidden] {
-        display: none;
-      }
-      /* the bar's glass lives on its own layer, so it can swell while the lens moves
-         without stretching the icons and labels */
-      #tabs .bar-bg {
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
         background: rgba(30, 30, 32, 0.72);
         -webkit-backdrop-filter: blur(20px) saturate(1.6);
         backdrop-filter: blur(20px) saturate(1.6);
         box-shadow:
           inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
           0 8px 24px rgba(0, 0, 0, 0.45);
-        transition: transform 0.35s cubic-bezier(0.3, 1.3, 0.5, 1);
       }
-      #tabs.moving .bar-bg {
-        transform: scale(1.03, 1.08);
+      #tabs[hidden] {
+        display: none;
       }
-      #tabs button,
-      .tab-tint > span {
+      #tabs .pick {
+        position: absolute;
+        top: 4px;
+        left: 4px;
+        width: calc((100% - 8px) / 4);
+        height: 56px;
+        border-radius: 28px;
+        background: rgba(0, 0, 0, 0.55);
+        transform: translateX(calc(var(--i, 0) * 100%));
+        pointer-events: none;
+      }
+      #tabs.ready .pick {
+        transition: transform 0.32s cubic-bezier(0.25, 1, 0.5, 1);
+      }
+      #tabs button {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -1054,9 +1056,9 @@
         font-weight: 600;
         color: var(--text);
         white-space: nowrap;
+        transition: color 0.2s ease;
       }
-      #tabs svg,
-      .tab-tint svg {
+      #tabs svg {
         width: 28px;
         height: 28px;
         fill: none;
@@ -1067,52 +1069,15 @@
       }
       #tabs button.on {
         color: var(--accent);
-        background: rgba(0, 0, 0, 0.55);
-        transition: background-color 0.2s ease;
       }
-      #tabs.moving button.on {
-        background-color: transparent;
-        color: var(--text);
-        transition: none;
+      @media (prefers-reduced-motion: reduce) {
+        #tabs.ready .pick,
+        #tabs button {
+          transition: none;
+        }
       }
-
-      /* the picture the lens bends: every tab in the accent colour, kept off screen */
-      .tab-tint {
-        position: fixed;
-        top: 0;
-        left: -10000px;
-        height: 64px;
-        padding: 4px;
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        color: var(--accent);
-        pointer-events: none;
-      }
-      .tab-tint > span {
-        color: var(--accent);
-      }
-      /* The lens shows at full size while it moves. Landing, the dark pill fades in
-         under it as the glass fades out, so the glass seems to darken into the pill. */
-      #tabs .lens {
-        position: absolute;
-        top: -6px;
-        left: 0;
-        height: 76px;
-        border-radius: 38px;
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.2s ease;
-      }
-      #tabs.moving .lens {
-        opacity: 1;
-        transition: opacity 0.05s linear;
-      }
-      #tabs.moving.lifting .lens {
-        opacity: 0;
-        transition: none;
-      }
-      /* Liquid Glass, in three strengths. The tab bar is the heaviest: see-through, with
-         the WebGL lens. What floats over the page (the small timer bar) is frosted.
+      /* Liquid Glass, in three strengths. The tab bar is frosted, with a pill that
+         glides between tabs. What floats over the page (the small timer bar) is frosted.
          Buttons get a light glass: a faint fill, a bright top rim, and a spring when
          pressed. Cards and lists stay solid, so text always reads well. */
       .pill,
@@ -1150,10 +1115,6 @@
           inset 0 1px 0 rgba(255, 255, 255, 0.16),
           inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
           0 8px 24px rgba(0, 0, 0, 0.45);
-      }
-      #tabs .lens.plain {
-        background: rgba(255, 255, 255, 0.12);
-        box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25);
       }
 
       .hist {
@@ -1374,7 +1335,6 @@
       .go,
       .x,
       .step button,
-      #tabs button,
       #timer .play,
       #timer.big .ctl button {
         transition:
@@ -1389,7 +1349,6 @@
       .go:active,
       .x:active,
       .step button:active,
-      #tabs button:active,
       #timer .play:active,
       #timer.big .ctl button:active {
         transform: scale(0.96);
@@ -2695,27 +2654,23 @@
               const label = (k) => L("tab" + k[0].toUpperCase() + k.slice(1));
               if (!tabsEl.children.length) {
                 tabsEl.innerHTML =
-                  '<div class="bar-bg"></div>' +
+                  '<div class="pick"></div>' +
                   Object.keys(ICONS)
                     .map(
                       (k) => `<button data-tab="${k}">
             <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span></span></button>`,
                     )
-                    .join("") +
-                  '<div class="lens"></div>';
-                setupGlass();
+                    .join("");
+                // let the first position settle before the pill starts gliding
+                requestAnimationFrame(() => requestAnimationFrame(() => tabsEl.classList.add("ready")));
               }
+              tabsEl.style.setProperty("--i", Math.max(0, Object.keys(ICONS).indexOf(nav.tab)));
               for (const b of tabsEl.querySelectorAll("button")) {
                 b.classList.toggle("on", b.dataset.tab === nav.tab);
                 b.classList.toggle("due", b.dataset.tab === "settings" && backupDays() != null);
                 b.lastElementChild.textContent = label(b.dataset.tab);
               }
-              glass?.refresh();
             }
-
-            const GLASS_URL = "https://cdn.jsdelivr.net/npm/@ybouane/liquidglass/dist/index.js";
-            let glassLib = null;
-            const loadGlass = () => (glassLib ??= import(GLASS_URL).then((m) => m.LiquidGlass));
 
             // Buttons have a little physics, like iOS 26. Glass buttons swell by a few
             // points and catch the light while held, then spring back with a small bounce.
@@ -2783,239 +2738,6 @@
               document.addEventListener("pointerup", up);
               document.addEventListener("pointercancel", up);
               document.addEventListener("scroll", up, true);
-            }
-
-            // The lens over the tab bar, modelled on iOS 26 tab bars. It rests hidden under
-            // the dark pill of the selected tab. A tap or a drag lifts it: it grows a little
-            // past the bar, the bar swells with it, it springs to the new tab, and then it
-            // sinks back into the pill. The refraction comes from LiquidGlass (WebGL);
-            // without it the lens is a plain sliding pill.
-            let glass = null;
-            function setupGlass() {
-              const lens = tabsEl.querySelector(".lens");
-              const buttons = [...tabsEl.querySelectorAll("button")];
-              let lg = null;
-
-              // spring state: x is the lens's left edge, in px from the bar's left edge
-              let x = 0;
-              let v = 0;
-              let target = 0;
-              let running = false;
-              let lastT = 0;
-              let drag = null;
-
-              // Measured from iOS 26 tab bars: while it moves, the lens is about 1.4 tabs
-              // wide and pokes 6 px out of the bar at the top and bottom. At rest it shrinks
-              // back into the pill.
-              const cell = () => buttons[0].offsetWidth;
-              const pad = () => Math.round(cell() * 0.2);
-              const leftOf = (b) => b.offsetLeft - pad();
-              const current = () => buttons.find((b) => b.classList.contains("on")) || buttons[0];
-              function size() {
-                const w = cell() + pad() * 2;
-                lens.style.width = w + "px";
-              }
-
-              // Whatever sits under the lens shows in the accent colour, so the lens bends a
-              // picture of the bar with every tab coloured, taken once (and again when the
-              // language changes) instead of re-shooting tabs mid-move, which lags.
-              const tint = document.createElement("div");
-              tint.className = "tab-tint";
-              tint.setAttribute("aria-hidden", "true");
-              document.body.appendChild(tint);
-              let tintShot = null;
-              let tintKey = "";
-              async function shoot() {
-                const key = buttons.map((b) => b.textContent).join("|");
-                if (!lg || key === tintKey) return;
-                tintKey = key;
-                tint.style.width = tabsEl.offsetWidth + "px";
-                tint.innerHTML = buttons.map((b) => `<span>${b.innerHTML}</span>`).join("");
-                const shot = await lg.capture.captureToCanvas(tint, tint.offsetWidth, tint.offsetHeight);
-                // A browser that won't let WebGL read this picture would leave an empty
-                // lens; fall back to the plain sliding pill instead.
-                try {
-                  shot.getContext("2d").getImageData(0, 0, 1, 1);
-                  tintShot = shot;
-                } catch {
-                  lg.destroy();
-                  lg = null;
-                  lens.classList.add("plain");
-                }
-              }
-
-              const draw = () => {
-                lens.style.translate = `${x}px 0`;
-                if (!lg) return;
-                lg.markChanged(lens);
-                // draw the glass now, in this frame. Left to its own loop, LiquidGlass
-                // draws a frame late, and the picture in the lens trails behind it.
-                try {
-                  lg._renderFrame();
-                } catch {}
-              };
-
-              // the lens shows only once LiquidGlass has drawn it where it now is, so its
-              // first frame never holds a picture from the last time it moved
-              let shown = 0;
-              function lift() {
-                size();
-                if (tabsEl.classList.contains("moving")) return;
-                draw();
-                const id = ++shown;
-                tabsEl.classList.add("moving", "lifting");
-                requestAnimationFrame(() =>
-                  requestAnimationFrame(() => id === shown && tabsEl.classList.remove("lifting")),
-                );
-              }
-              function sink() {
-                shown++;
-                tabsEl.classList.remove("moving", "lifting");
-              }
-
-              // close to critically damped: quick, and it settles without a wobble
-              const STIFF = 600;
-              const DAMP = 44;
-              function step(t) {
-                const dt = Math.min(0.032, (t - lastT) / 1000 || 0.016);
-                lastT = t;
-                if (drag?.moved) {
-                  // under the finger the lens follows closely but not rigidly
-                  const nx = x + (target - x) * Math.min(1, dt * 24);
-                  v = (nx - x) / dt;
-                  x = nx;
-                } else {
-                  v += (STIFF * (target - x) - DAMP * v) * dt;
-                  x += v * dt;
-                }
-                draw();
-                if (drag || Math.abs(target - x) > 0.3 || Math.abs(v) > 4) {
-                  requestAnimationFrame(step);
-                } else {
-                  x = target;
-                  draw();
-                  running = false;
-                  sink();
-                }
-              }
-              function run() {
-                if (running) return;
-                running = true;
-                lastT = performance.now();
-                requestAnimationFrame(step);
-              }
-              function startAt(b) {
-                if (!running && !tabsEl.classList.contains("moving")) {
-                  x = leftOf(b);
-                  v = 0;
-                }
-              }
-
-              function slide(from, to) {
-                startAt(from);
-                target = leftOf(to);
-                lift();
-                run();
-              }
-
-              const nearest = (clientX) => {
-                const r = tabsEl.getBoundingClientRect();
-                const i = Math.floor(((clientX - r.left) / r.width) * buttons.length);
-                return buttons[Math.max(0, Math.min(buttons.length - 1, i))];
-              };
-
-              // the lens answers the finger on touch down, not on lift, as iOS does
-              tabsEl.addEventListener("pointerdown", (ev) => {
-                const b = ev.target.closest("button");
-                if (!b) return;
-                drag = { startX: ev.clientX, moved: false, id: ev.pointerId };
-                startAt(current());
-                target = leftOf(b);
-                lift();
-                run();
-              });
-              tabsEl.addEventListener("pointermove", (ev) => {
-                if (!drag) return;
-                if (!drag.moved && Math.abs(ev.clientX - drag.startX) < 8) return;
-                if (!drag.moved) {
-                  drag.moved = true;
-                  tabsEl.setPointerCapture(drag.id);
-                }
-                const r = tabsEl.getBoundingClientRect();
-                const w = lens.offsetWidth;
-                target = Math.max(-pad(), Math.min(r.width - w + pad(), ev.clientX - r.left - w / 2));
-              });
-              const end = (ev) => {
-                if (!drag) return;
-                const d = drag;
-                drag = null;
-                if (!d.moved) return;
-                const to = nearest(ev.clientX);
-                target = leftOf(to);
-                if (to.dataset.tab !== nav.tab) go(to.dataset.tab);
-                // a drag is not a tap: swallow the click that may follow it
-                const swallow = (e) => e.stopPropagation();
-                tabsEl.addEventListener("click", swallow, { capture: true, once: true });
-                setTimeout(() => tabsEl.removeEventListener("click", swallow, { capture: true }), 400);
-              };
-              tabsEl.addEventListener("pointerup", end);
-              tabsEl.addEventListener("pointercancel", (ev) => {
-                if (drag && !drag.moved) {
-                  drag = null;
-                  target = leftOf(current());
-                  return;
-                }
-                end(ev);
-              });
-
-              let last = null;
-              glass = {
-                refresh() {
-                  const now = current();
-                  if (last && last !== now && !tabsEl.hidden && !drag) slide(last, now);
-                  last = now;
-                  if (!tabsEl.hidden) shoot();
-                },
-              };
-
-              loadGlass()
-                .then((LiquidGlass) => {
-                  size();
-                  // Clear glass, as on iOS: the middle barely bends, the rim does the work,
-                  // with a thin rainbow fringe at the very edge.
-                  lens.dataset.config = JSON.stringify({
-                    cornerRadius: 38,
-                    zRadius: 14,
-                    refraction: 0.75,
-                    chromAberration: 0.22,
-                    edgeHighlight: 0.3,
-                    specular: 0.12,
-                    fresnel: 0.15,
-                    brightness: 0.02,
-                    shadowOpacity: 0.22,
-                    shadowSpread: 10,
-                    shadowOffsetY: 2,
-                  });
-                  return LiquidGlass.init({ root: tabsEl, glassElements: [lens] });
-                })
-                .then((instance) => {
-                  // The scene behind the lens: the bar's colour, then the tinted tabs.
-                  // (LiquidGlass would paint white and the plain tabs.)
-                  instance._composeSceneForGlass = function (glassEl, sr, rootRect, dpr) {
-                    const c = this._sceneCanvas;
-                    if (c.width !== sr.w || c.height !== sr.h) {
-                      c.width = sr.w;
-                      c.height = sr.h;
-                    }
-                    const ctx = this._sceneCtx;
-                    ctx.fillStyle = "#222224";
-                    ctx.fillRect(0, 0, sr.w, sr.h);
-                    if (tintShot) ctx.drawImage(tintShot, -sr.x, -sr.y, rootRect.width * dpr, rootRect.height * dpr);
-                  };
-                  lg = instance;
-                  shoot();
-                })
-                .catch(() => lens.classList.add("plain"));
             }
 
             function render() {
@@ -3665,7 +3387,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js, so each release replaces the cached copy.
-            const VERSION = 40;
+            const VERSION = 41;
             // The name people see in Settings.
             const RELEASE = "1.1";
 
