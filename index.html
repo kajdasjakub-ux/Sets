@@ -1060,7 +1060,7 @@
       #tabs button.on {
         color: var(--accent);
         background: rgba(0, 0, 0, 0.55);
-        transition: background-color 0.2s ease;
+        transition: none;
       }
       #tabs.moving button.on {
         background-color: transparent;
@@ -1074,31 +1074,32 @@
         transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
       }
       #tabs.moving {
-        transform: scale(1.025);
+        transform: scale(1.015);
       }
       #tabs .lens {
         position: absolute;
-        top: -6px;
+        top: -2px;
         left: 0;
-        height: 76px;
-        border-radius: 38px;
+        height: 68px;
+        border-radius: 34px;
         opacity: 0;
         pointer-events: none;
-        transition: opacity 0.2s ease;
+        /* landing: the pill is already under it, so a quick fade is enough */
+        transition: opacity 0.12s ease;
       }
+      /* lifting, it grows out of the pill with a little spring */
       #tabs.moving .lens {
         opacity: 1;
-        transition: none;
-        animation: lens-pop 0.22s cubic-bezier(0.3, 1.5, 0.5, 1);
+        transition: opacity 0.05s ease;
+        animation: lens-grow 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
       }
       #tabs.moving.lifting .lens {
         opacity: 0;
         animation: none;
       }
-      /* the lens grows out of the pill instead of fading in */
-      @keyframes lens-pop {
+      @keyframes lens-grow {
         from {
-          scale: 0.86;
+          scale: 0.82 0.85;
         }
       }
       /* Liquid Glass, in three strengths. The tab bar is the heaviest: see-through, with
@@ -2808,9 +2809,8 @@
                 );
               };
               const draw = () => {
-                // fast lenses stretch along the way they move, and thin out a little
-                const st = Math.min(0.08, Math.abs(v) / 8000);
-                lens.style.transform = `translate(${x}px, 0) scale(${1 + st}, ${1 - st * 0.45})`;
+                // the translate property, not transform, so the landing scale can't shift it
+                lens.style.translate = `${x}px 0`;
                 // the tab under the lens takes the accent colour as the lens passes it
                 const u = under();
                 if (u !== lit) {
@@ -2819,14 +2819,21 @@
                   if (lg) for (const b of [lit, u]) if (b) lg.capture.captureElement(b, true).then(() => lg.markChanged(b));
                   lit = u;
                 }
-                lg?.markChanged(lens);
+                if (!lg) return;
+                lg.markChanged(lens);
+                // draw the glass now, in this frame. Left to its own loop, LiquidGlass
+                // draws a frame late, and the picture in the lens trails behind it.
+                try {
+                  lg._renderFrame();
+                } catch {}
               };
 
               // the lens shows only once LiquidGlass has drawn it where it now is, so its
               // first frame never holds a picture from the last time it moved
               let shown = 0;
               function lift() {
-                lens.style.width = buttons[0].offsetWidth + PAD * 2 + "px";
+                const bw = buttons[0].offsetWidth;
+                lens.style.width = bw + PAD * 2 + "px";
                 if (tabsEl.classList.contains("moving")) return;
                 draw();
                 const id = ++shown;
@@ -2956,10 +2963,10 @@
                 .then((LiquidGlass) => {
                   lens.style.width = buttons[0].offsetWidth + PAD * 2 + "px";
                   lens.dataset.config = JSON.stringify({
-                    cornerRadius: 38,
-                    zRadius: 30,
-                    refraction: 0.6,
-                    chromAberration: 0.1,
+                    cornerRadius: 34,
+                    zRadius: 34,
+                    refraction: 0.42,
+                    chromAberration: 0.06,
                     edgeHighlight: 0.4,
                     specular: 0.3,
                     fresnel: 0.35,
