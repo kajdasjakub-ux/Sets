@@ -1,5 +1,5 @@
-const CACHE = 'sets-v37';
-const FILES = ['./', 'index.html', 'icon.png'];
+const CACHE = 'sets-v38';
+const FILES = ['./', 'index.html', 'icon.png', 'manifest.json'];
 
 self.addEventListener('install', (ev) => {
   ev.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

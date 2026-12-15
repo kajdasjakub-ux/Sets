@@ -18,6 +18,7 @@
       name="claude:search"
       content="A dark, minimalist gym workout log for iPhone in the style of a notes app. You set up splits, workouts and exercises, log weights and reps with plus and minus buttons, use rest and cardio timers, and see a weekly progress chart. Also known as a lifting tracker or workout logger."
     />
+    <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="icon.png" />
     <link rel="icon" href="icon.png" />
     <style>
@@ -61,7 +62,7 @@
           min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
         }
       }
-      /* same, for iOS versions that don't report display-mode without a manifest */
+      /* same, for older iOS versions that don't report display-mode */
       html.standalone {
         min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
       }
@@ -3143,7 +3144,7 @@
             // settings & data
 
             // Same number as CACHE in sw.js, so each release replaces the cached copy.
-            const VERSION = 37;
+            const VERSION = 38;
             // The name people see in Settings.
             const RELEASE = "1.0";
 
