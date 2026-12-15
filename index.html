@@ -6,6 +6,11 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
+    <!-- Sets talks to nobody, and nothing typed or opened from a file may run as code -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -293,13 +298,9 @@
         margin-top: 16px;
       }
       .pill {
-        background: var(--group);
         border-radius: 24px;
         padding: 12px 20px;
         font-size: 17px;
-      }
-      .pill.accent {
-        color: var(--accent);
       }
 
       .primary {
@@ -387,17 +388,6 @@
         height: 48px;
         flex: none;
         margin: -12px -10px -12px 0;
-      }
-      .inline {
-        gap: 16px;
-        color: var(--muted);
-        font-size: 15px;
-        flex-wrap: wrap;
-      }
-      .inline label {
-        display: flex;
-        align-items: center;
-        gap: 6px;
       }
 
       select.day {
@@ -628,9 +618,6 @@
       #tabs button.due svg {
         overflow: visible;
       }
-      #tabs button {
-        position: relative;
-      }
       /* a badge sits off the icon's corner with a ring of bar colour, as on iOS */
       #tabs button.due::after {
         content: "";
@@ -750,6 +737,7 @@
         height: 34px;
         border-radius: 50%;
         border: 1.5px solid var(--faint);
+        position: relative;
         justify-self: end;
         display: grid;
         place-items: center;
@@ -759,9 +747,6 @@
         height: 28px;
       }
       /* the circles stay small to look at but take a 48 px tap */
-      .check {
-        position: relative;
-      }
       .check::before {
         content: "";
         position: absolute;
@@ -795,6 +780,22 @@
       .done .val {
         color: var(--muted);
       }
+      /* 320 px screens: narrower buttons and no "kg" (the warm-up line says it), so 102,5 fits */
+      @media (max-width: 350px) {
+        .row {
+          grid-template-columns: 14px minmax(0, 1fr) 76px 34px;
+          gap: 4px;
+        }
+        .row .step button {
+          width: 32px;
+        }
+        .row .step input {
+          font-size: 18px;
+        }
+        .row .step .unit {
+          display: none;
+        }
+      }
 
       .cardio {
         margin-top: 24px;
@@ -821,9 +822,6 @@
         left: max(20px, calc(50% - 260px));
         right: max(20px, calc(50% - 260px));
         bottom: calc(var(--tabs-h) + 10px);
-        background: rgba(44, 44, 46, 0.92);
-        -webkit-backdrop-filter: blur(20px);
-        backdrop-filter: blur(20px);
         border-radius: 32px;
         padding: 8px 10px 8px 22px;
         display: flex;
@@ -1447,6 +1445,8 @@
             let S = null;
             let nav = { tab: "today" };
             let memoryOnly = false;
+            // the text last read from or written to storage
+            let saved = null;
             const app = document.getElementById("app");
             const timerEl = document.getElementById("timer");
             const tabsEl = document.getElementById("tabs");
@@ -1454,52 +1454,153 @@
             // storage
 
             function load() {
+              let raw;
               try {
-                const raw = localStorage.getItem(KEY);
-                return raw ? JSON.parse(raw) : null;
+                raw = localStorage.getItem(KEY);
               } catch {
                 memoryOnly = true;
+                return null;
+              }
+              saved = raw;
+              try {
+                const data = raw && JSON.parse(raw);
+                return data ? fresh(data) : null;
+              } catch {
+                // unreadable: start over, but keep the text in case it can be rescued
+                try {
+                  localStorage.setItem(KEY + ".damaged", raw);
+                } catch {}
                 return null;
               }
             }
 
             function save() {
-              if (memoryOnly) return;
               try {
-                localStorage.setItem(KEY, JSON.stringify(S));
+                const raw = JSON.stringify(S);
+                localStorage.setItem(KEY, raw);
+                saved = raw;
+                memoryOnly = false;
               } catch {
+                if (!memoryOnly) tell(L("saveFailed"));
                 memoryOnly = true;
               }
             }
 
+            // Sets can be open twice, installed and in a browser tab. Each window keeps its own copy
+            // in memory, so take over what the other one saved before this one saves on top of it.
+            function sync() {
+              if (memoryOnly) return;
+              try {
+                if (localStorage.getItem(KEY) === saved) return;
+              } catch {
+                return;
+              }
+              lang = readLang();
+              S = load();
+              if (!S) nav = { tab: "today" };
+              render();
+            }
+
             const uid = () => Math.random().toString(36).slice(2, 10);
 
-            function fresh(plan) {
-              return Object.assign(
-                {
-                  v: 1,
-                  workouts: [],
-                  splits: [],
-                  activeSplit: null,
-                  pos: 0,
-                  cardio: {
-                    pre: { on: false, min: 10, speed: 5.5, incline: 5.5 },
-                    post: { on: false, min: 30, speed: 5.5, incline: 5.5 },
-                  },
-                  settings: {
-                    autoStart: false,
-                    sound: true,
-                    awake: true,
-                    unit: "kg",
-                    bothNames: false,
-                  },
-                  sessions: [],
-                  active: null,
-                  timer: null,
+            const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+            const LIMITS = { sets: [1, 10], rest: [0, 3600], min: [1, 999], speed: [0, 99], incline: [0, 99] };
+
+            // Builds the app's state, with a default for whatever is missing. Everything read back,
+            // from the phone or from a file someone sent, goes through here, so a damaged file
+            // can't break a screen.
+            function fresh(data) {
+              const d = data ?? {};
+              const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
+              const text = (v) => (typeof v === "string" ? v : "");
+              const pair = (v) => (Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "string") ? v : undefined);
+              const number = (v, min, max, other) => (Number.isFinite(v) ? clamp(v, min, max) : other);
+              const range = (e) => {
+                const repMin = number(e.repMin, 1, 999, 4);
+                return { repMin, repMax: number(e.repMax, repMin, 999, Math.max(8, repMin)) };
+              };
+              const walk = (c, min) => ({
+                ...c,
+                on: !!c?.on,
+                min: number(c?.min, ...LIMITS.min, min),
+                speed: number(c?.speed, ...LIMITS.speed, 5.5),
+                incline: number(c?.incline, ...LIMITS.incline, 5.5),
+              });
+              const set = (x) => {
+                const r = number(x.r, 0, 999, null);
+                const done = !!x.done && r > 0;
+                return { ...x, r, done, w: number(x.w, 0, 9999, done ? 0 : null) };
+              };
+
+              const last = (e) => {
+                const sets = list(e.last).map((x) => ({ w: number(x.w, 0, 9999, 0), r: number(x.r, 0, 999, 0) }));
+                return sets.some((x) => x.r) ? sets.filter((x) => x.r) : null;
+              };
+
+              const workouts = list(d.workouts).map((w) => ({
+                ...w,
+                id: text(w.id) || uid(),
+                name: text(w.name),
+                label: pair(w.label),
+                exercises: list(w.exercises).map((e) => ({
+                  ...e,
+                  ...range(e),
+                  id: text(e.id) || uid(),
+                  name: text(e.name),
+                  sets: number(e.sets, ...LIMITS.sets, 2),
+                  rest: number(e.rest, ...LIMITS.rest, 120),
+                  warmup: !!e.warmup,
+                })),
+              }));
+              const splits = list(d.splits).map((s) => ({
+                ...s,
+                id: text(s.id) || uid(),
+                name: text(s.name),
+                label: pair(s.label),
+                days: Array.isArray(s.days) ? s.days.map((id) => (workouts.some((w) => w.id === id) ? id : null)) : [],
+              }));
+              const sessions = list(d.sessions).map((s) => ({
+                ...s,
+                id: text(s.id) || uid(),
+                date: Number.isNaN(Date.parse(s.date)) ? new Date(0).toISOString() : s.date,
+                name: text(s.name),
+                label: pair(s.label),
+                cardio: {
+                  pre: s.cardio?.pre ? walk(s.cardio.pre, 10) : null,
+                  post: s.cardio?.post ? walk(s.cardio.post, 30) : null,
                 },
-                // a missing field in an older backup or plan file keeps the default
-                Object.fromEntries(Object.entries(plan ?? {}).filter(([, v]) => v != null)),
-              );
+                ex: list(s.ex).map((e) => ({
+                  ...e,
+                  ...range(e),
+                  name: text(e.name),
+                  rest: number(e.rest, ...LIMITS.rest, 120),
+                  warm: WARMUP.map((_, i) => !!e.warm?.[i]),
+                  last: last(e),
+                  sets: list(e.sets).map(set),
+                })),
+                finished: !!s.finished,
+              }));
+              const t = d.timer;
+              return {
+                ...d,
+                v: 1,
+                workouts,
+                splits,
+                activeSplit: splits.some((s) => s.id === d.activeSplit) ? d.activeSplit : (splits[0]?.id ?? null),
+                pos: number(d.pos, 0, 999, 0),
+                cardio: { pre: walk(d.cardio?.pre, 10), post: walk(d.cardio?.post, 30) },
+                settings: {
+                  autoStart: false,
+                  sound: true,
+                  awake: true,
+                  bothNames: false,
+                  ...d.settings,
+                  unit: d.settings?.unit === "lb" ? "lb" : "kg",
+                },
+                sessions,
+                active: sessions.some((s) => s.id === d.active && !s.finished) ? d.active : null,
+                timer: Number.isFinite(t?.total) && Number.isFinite(t.left) ? t : null,
+              };
             }
 
             // Example plan exercise names, in English; SAMPLE_PL gives the Polish ones.
@@ -1528,9 +1629,10 @@
               "Lat row": "Wiosłowanie na najszersze",
               "Leg extension": "Prostowanie nóg na maszynie",
             };
-            // [English, Polish] name of example slot i of a workout
-            const sampleName = (id, i) => {
-              const n = SAMPLE_NAMES[id]?.[i];
+            // [English, Polish] name of an example exercise, by its id ("upper-2")
+            const sampleName = (id) => {
+              const [workout, i] = id.split("-");
+              const n = SAMPLE_NAMES[workout]?.[+i];
               return n ? [n, SAMPLE_PL[n]] : null;
             };
 
@@ -1562,12 +1664,14 @@
               const fix = (e, pair) => {
                 if (pair && (!e.name.trim() || pair.includes(e.name))) e.name = pair[k];
               };
-              S.workouts.forEach((w) =>
-                w.exercises.forEach((e, i) => {
-                  if (e.id === w.id + "-" + i) fix(e, sampleName(w.id, i));
-                }),
-              );
-              S.sessions.forEach((s) => s.ex.forEach((e, i) => fix(e, sampleName(s.workoutId, i))));
+              S.workouts.forEach((w) => w.exercises.forEach((e) => fix(e, sampleName(e.id))));
+              // workouts logged before 1.25 have no exercise ids: go by the name, or by the place
+              // in the workout if it has none
+              const old = (s, e, i) =>
+                e.name.trim()
+                  ? SAMPLE_NAMES[s.workoutId]?.map((n) => [n, SAMPLE_PL[n]]).find((pair) => pair.includes(e.name))
+                  : sampleName(s.workoutId + "-" + i);
+              S.sessions.forEach((s) => s.ex.forEach((e, i) => fix(e, e.id ? sampleName(e.id) : old(s, e, i))));
               save();
             }
 
@@ -1752,9 +1856,10 @@
 
             // the exercise's name in the other language, when Settings asks for both
             function otherName(e) {
-              const pair = GLOSSARY[e.ref];
+              if (!S.settings.bothNames) return "";
               const i = langIndex();
-              return S.settings.bothNames && pair && e.name === pair[i] ? pair[1 - i] : "";
+              const pair = GLOSSARY[e.ref] ?? Object.entries(SAMPLE_PL).find((names) => names[i] === e.name);
+              return pair && e.name === pair[i] && pair[1 - i] !== e.name ? pair[1 - i] : "";
             }
 
             // helpers
@@ -1813,8 +1918,7 @@
               split.days.length === 7
                 ? new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: "short" })
                 : i + 1;
-            const dayName = (id) =>
-              id ? (workoutById(id)?.name ?? L("deleted")) : L("rest");
+            const dayName = (id) => workoutById(id)?.name ?? L("rest");
 
             // "2" or "2,5" reads as minutes, "90" as seconds, "2:30" as m:ss
             function parseDuration(text) {
@@ -1828,17 +1932,43 @@
               return n <= 15 ? Math.round(n * 60) : Math.round(n);
             }
 
-            function lastSetsFor(name) {
-              const key = name.trim().toLowerCase();
-              if (!key) return null;
-              for (let i = S.sessions.length - 1; i >= 0; i--) {
-                const s = S.sessions[i];
+            const doneSets = (e) => e.sets.filter((x) => x.done);
+            const countSets = (sessions) =>
+              sessions.reduce((n, s) => n + s.ex.reduce((m, e) => m + doneSets(e).length, 0), 0);
+            const nameKey = (name) => name.trim().toLowerCase();
+
+            // Every finished workout that has this exercise, oldest first: [{ date, sets }]
+            function setsOf(name) {
+              const key = nameKey(name);
+              if (!key) return [];
+              const found = [];
+              for (const s of S.sessions) {
                 if (!s.finished) continue;
-                const ex = s.ex.find((e) => e.name.trim().toLowerCase() === key);
-                const done = ex?.sets.filter((x) => x.done);
-                if (done?.length) return done;
+                for (const e of s.ex) {
+                  if (nameKey(e.name) !== key) continue;
+                  const sets = doneSets(e);
+                  if (sets.length) found.push({ date: s.date, sets });
+                }
               }
-              return null;
+              return found;
+            }
+
+            // What a new log of an exercise starts with: last time's sets, and its weights filled in.
+            function startSets(name, count) {
+              const last = lastSetsFor(name);
+              return {
+                last: last?.map((x) => ({ w: x.w, r: x.r })) ?? null,
+                warm: WARMUP.map(() => false),
+                sets: Array.from({ length: count }, (_, k) => ({
+                  w: last ? (last[k] ?? last.at(-1)).w : null,
+                  r: null,
+                  done: false,
+                })),
+              };
+            }
+
+            function lastSetsFor(name) {
+              return setsOf(name).at(-1)?.sets ?? null;
             }
 
             // 0 kg means bodyweight, so the reps are what counts
@@ -1846,21 +1976,26 @@
               x.w > 0 ? `${showW(x.w)} ${unit()} × ${x.r}` : `${x.r} ${L("reps")}`;
 
             // A rough max from one set (weight × (1 + reps / 30)), to compare sets with different reps.
-            const est = (x) => x.w * (1 + x.r / 30);
+            // Pull-ups, dips and the like also lift the body, or going from 0 to 5 kg on the belt
+            // would look like a drop. The app doesn't know anyone's weight, so it counts 75 kg.
+            const BODY = 75;
+            const est = (x, body) => (x.w + (body ? BODY : 0)) * (1 + x.r / 30);
+            // a bodyweight exercise is one that was done without any weight at least once
+            const usesBody = (log) => log.some((l) => l.sets.every((x) => x.w === 0));
 
             // The best estimated max of an exercise in finished workouts, or null the first time.
             function bestBefore(name) {
-              const key = name.trim().toLowerCase();
-              let best = null;
-              for (const s of S.sessions) {
-                if (!s.finished) continue;
-                for (const e of s.ex)
-                  if (e.name.trim().toLowerCase() === key)
-                    for (const x of e.sets)
-                      if (x.done && x.w && x.r) best = Math.max(best ?? 0, est(x));
-              }
-              return best;
+              const log = setsOf(name);
+              if (!log.length) return null;
+              const body = usesBody(log);
+              return { body, max: Math.max(...log.flatMap((l) => l.sets).map((x) => est(x, body))) };
             }
+
+            // the set's number, or PR when it beats everything before
+            const setMark = (x, k, best) =>
+              best && x.done && est(x, best.body) > best.max + 1e-9
+                ? `<span class="n pr" aria-label="${L("pr")}">PR</span>`
+                : `<span class="n">${k + 1}</span>`;
 
             // Nudge for a backup once there is something to lose and the last one is a week old.
             function backupDays() {
@@ -1908,6 +2043,7 @@
                   done(b?.dataset.r === "1");
                 });
                 document.body.append(box);
+                keepBack();
                 box.querySelector('[data-r="1"]').focus();
               });
             }
@@ -1936,7 +2072,6 @@
                 restDay: "Rest day",
                 doneToday: "Workout done",
                 next: "Next: {0}",
-                skipRest: "Skip rest day",
                 trainAnyway: "Train anyway",
                 walk: "Walk {0} min",
                 walkShort: "Walk",
@@ -1964,7 +2099,7 @@
                 rest: "Rest",
                 name: "Name",
                 orderHint:
-                  "The app goes through these days one by one, then starts again from day 1.",
+                  "The app goes through these days one by one, then starts again from day 1. Rest days pass on their own.",
                 weekHint: "Seven days make a week, starting on Monday. Today follows the calendar.",
                 addDay: "Add day",
                 day: "Day {0}",
@@ -1980,12 +2115,12 @@
                 warmFirst: "Warm up first",
                 warmHint: "10 reps at 50%, then 5 at 80%",
                 moveUp: "Move up",
-                progress: "Progress",
                 progressEmpty: "Finish a workout and your progress shows up here.",
                 thisMonth: "this month",
                 bestWeek: "Best set this week. {0} since {1}.",
                 bestOne: "Best set. Do it again next week and a line appears.",
                 past: "Past workouts",
+                showAll: "Show all",
                 weekOf: "Week of {0}",
                 total: "Total",
                 totalMeta: "Stronger than when you started, averaged over {0}.",
@@ -1998,13 +2133,14 @@
                 sound: "Sound at the end",
                 awake: "Keep the screen on",
                 timerNote:
-                  "Keep the app open. When the phone locks, the timer stops.",
+                  "Keep the app open. When the phone is locked, the timer makes no sound.",
                 data: "Your data",
                 backup: "Save a backup",
                 share: "Send my plan to someone",
                 open: "Open a backup or plan",
                 onlyHere: "Your data is only on this phone.",
                 cantSave: "This browser can’t save. Add Sets to your Home Screen.",
+                saveFailed: "Saving didn’t work, the phone may be out of space. Save a backup in Settings so you don’t lose anything.",
                 deleteAll: "Delete everything",
                 backupNone: "No backup yet. Make one, so a lost phone doesn’t take your workouts with it.",
                 backupOld: "Last backup {0} days ago.",
@@ -2016,7 +2152,6 @@
                 improved: "Most improved: {0}",
                 close: "Close",
                 language: "Language",
-                restLabel: "Rest",
                 nextSet: "Next: set {0}",
                 nextEx: "Next: {0}",
                 nextWarm: "Next: warm-up 2",
@@ -2034,6 +2169,7 @@
                 cancelBtn: "Cancel workout",
                 deleteSessionQ: "Delete this workout from your history?",
                 deleteWorkoutQ: "Delete this workout? Your history stays.",
+                deleteExQ: "Delete this exercise? Your history stays.",
                 eraseQ: "Delete your plan and all your workouts from this phone?",
                 eraseQ2: "Are you sure? Without a backup there’s no way back.",
                 usePlanQ: "Use this plan? It replaces your plan. Your history stays.",
@@ -2043,7 +2179,6 @@
                 notSets: "This file isn’t from Sets.",
                 newWorkout: "New workout",
                 workout: "Workout",
-                deleted: "Deleted",
                 whichPlan: "Which plan are you doing?",
                 addPlan: "Add plan",
                 yourDays: "Your days",
@@ -2095,7 +2230,6 @@
                 restDay: "Dzień przerwy",
                 doneToday: "Trening zrobiony",
                 next: "Następny: {0}",
-                skipRest: "Pomiń przerwę",
                 trainAnyway: "Trenuj mimo to",
                 walk: "Marsz {0} min",
                 walkShort: "Marsz",
@@ -2123,7 +2257,7 @@
                 rest: "Przerwa",
                 name: "Nazwa",
                 orderHint:
-                  "Aplikacja idzie przez te dni po kolei, a potem wraca do dnia 1.",
+                  "Aplikacja idzie przez te dni po kolei, a potem wraca do dnia 1. Dni przerwy mijają same.",
                 weekHint: "Siedem dni to tydzień od poniedziałku. Dziś idzie za kalendarzem.",
                 addDay: "Dodaj dzień",
                 day: "Dzień {0}",
@@ -2139,13 +2273,13 @@
                 warmFirst: "Najpierw rozgrzewka",
                 warmHint: "10 powt. na 50%, potem 5 na 80%",
                 moveUp: "Przesuń wyżej",
-                progress: "Postępy",
                 progressEmpty: "Skończ pierwszy trening, a tu zobaczysz postępy.",
                 thisMonth: "w tym miesiącu",
                 bestWeek: "Najlepsza seria w tym tygodniu. {0} od {1}.",
                 bestOne:
                   "Najlepsza seria. Zrób to ćwiczenie w przyszłym tygodniu, a pojawi się wykres.",
                 past: "Poprzednie treningi",
+                showAll: "Pokaż wszystkie",
                 weekOf: "Tydzień od {0}",
                 total: "Łącznie",
                 totalMeta: "Tyle siły więcej niż na początku, średnia z {0}.",
@@ -2158,7 +2292,7 @@
                 sound: "Dźwięk na koniec",
                 awake: "Nie wygaszaj ekranu",
                 timerNote:
-                  "Nie zamykaj aplikacji. Gdy telefon się zablokuje, minutnik staje.",
+                  "Nie zamykaj aplikacji. Przy zablokowanym telefonie minutnik nie zadzwoni.",
                 data: "Twoje dane",
                 backup: "Zrób kopię zapasową",
                 share: "Wyślij komuś swój plan",
@@ -2166,6 +2300,7 @@
                 onlyHere: "Twoje dane są tylko na tym telefonie.",
                 cantSave:
                   "Ta przeglądarka nie zapisuje danych. Dodaj Sets do ekranu początkowego.",
+                saveFailed: "Nie udało się zapisać, może brakuje miejsca w telefonie. Zrób kopię zapasową w Ustawieniach, żeby nic nie stracić.",
                 deleteAll: "Usuń wszystko",
                 backupNone: "Nie masz jeszcze kopii. Zrób ją, żeby zgubiony telefon nie zabrał ze sobą treningów.",
                 backupOld: "Ostatnia kopia {0} dni temu.",
@@ -2177,7 +2312,6 @@
                 improved: "Największy postęp: {0}",
                 close: "Zamknij",
                 language: "Język",
-                restLabel: "Przerwa",
                 nextSet: "Teraz seria {0}",
                 nextEx: "Teraz: {0}",
                 nextWarm: "Teraz rozgrzewka 2",
@@ -2195,6 +2329,7 @@
                 cancelBtn: "Przerwij",
                 deleteSessionQ: "Usunąć ten trening z historii?",
                 deleteWorkoutQ: "Usunąć ten trening z planu? Historia zostanie.",
+                deleteExQ: "Usunąć to ćwiczenie z planu? Historia zostanie.",
                 eraseQ: "Usunąć plan i wszystkie treningi z tego telefonu?",
                 eraseQ2: "Na pewno? Bez kopii zapasowej nie da się tego odzyskać.",
                 usePlanQ: "Użyć tego planu? Zastąpi obecny plan, historia zostanie.",
@@ -2204,7 +2339,6 @@
                 notSets: "Ten plik nie pochodzi z Sets.",
                 newWorkout: "Nowy trening",
                 workout: "Trening",
-                deleted: "Usunięty",
                 whichPlan: "Który plan robisz?",
                 addPlan: "Dodaj plan",
                 yourDays: "Twoje dni",
@@ -2238,15 +2372,14 @@
               },
             };
 
-            let lang = (() => {
+            function readLang() {
               try {
                 const v = localStorage.getItem("sets.lang");
-                if (v) return v;
+                if (v === "pl" || v === "en") return v;
               } catch {}
-              return (navigator.language || "").toLowerCase().startsWith("pl")
-                ? "pl"
-                : "en";
-            })();
+              return (navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en";
+            }
+            let lang = readLang();
 
             function L(key, ...args) {
               const s = TEXT[lang][key] ?? TEXT.en[key] ?? key;
@@ -2254,40 +2387,24 @@
             }
 
             // 1 seria, 2–4 serie, 5+ serii (but 12–14 serii)
-            function setsWord(n) {
-              if (lang === "en") return n === 1 ? "1 set" : `${n} sets`;
-              const last = n % 10,
-                lastTwo = n % 100;
-              if (n === 1) return "1 seria";
-              if (last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14))
-                return `${n} serie`;
-              return `${n} serii`;
+            function word(n, [one, few, many], [single, plural]) {
+              if (lang === "en") return n === 1 ? single : plural;
+              if (n === 1) return one;
+              const last = n % 10;
+              const lastTwo = n % 100;
+              return last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14) ? few : many;
             }
+            const setsWord = (n) => `${n} ${word(n, ["seria", "serie", "serii"], ["set", "sets"])}`;
 
-            function exercisesWord(n) {
-              if (lang === "en") return n === 1 ? "1 exercise" : `${n} exercises`;
-              const last = n % 10,
-                lastTwo = n % 100;
-              if (n === 1) return "1 ćwiczenie";
-              if (last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14))
-                return `${n} ćwiczenia`;
-              return `${n} ćwiczeń`;
-            }
+            const exercisesWord = (n) =>
+              `${n} ${word(n, ["ćwiczenie", "ćwiczenia", "ćwiczeń"], ["exercise", "exercises"])}`;
 
             // "averaged over 5 exercises" / "średnia z 5 ćwiczeń" (after "z" Polish wants the genitive)
             const exercisesOf = (n) =>
               lang === "en" ? exercisesWord(n) : `${n} ${n === 1 ? "ćwiczenia" : "ćwiczeń"}`;
 
             // Only the word: the number is shown big above it.
-            function workoutsWord(n) {
-              if (lang === "en") return n === 1 ? "workout" : "workouts";
-              const last = n % 10,
-                lastTwo = n % 100;
-              if (n === 1) return "trening";
-              if (last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14))
-                return "treningi";
-              return "treningów";
-            }
+            const workoutsWord = (n) => word(n, ["trening", "treningi", "treningów"], ["workout", "workouts"]);
 
             const locale = () => (lang === "pl" ? "pl-PL" : "en-GB");
 
@@ -2308,28 +2425,36 @@
             }
 
             // A 7-day plan is a week: day 1 is Monday, so Today follows the calendar.
-            // Shorter or longer plans go round in order, one step per finished workout.
+            // Shorter or longer plans go round in order: a workout waits until it's done, a rest day
+            // lasts one day and passes by itself.
             const weekly = (split) => split?.days.length === 7;
-            const dayKey = (t) => new Date(t).toDateString();
+            const midnight = (t) => new Date(t).setHours(0, 0, 0, 0);
             const weekdayIndex = () => (new Date().getDay() + 6) % 7;
 
             function todayIndex(split) {
-              return weekly(split) ? weekdayIndex() : Math.min(S.pos, split.days.length - 1);
+              if (weekly(split)) return weekdayIndex();
+              const n = split.days.length;
+              const last = S.sessions.findLast((s) => s.finished);
+              // days gone by since the day after the last workout; before the first one nothing holds it back
+              let gone = last ? Math.round((midnight(Date.now()) - midnight(last.date)) / 864e5) - 1 : n;
+              let pos = Math.min(S.pos, n - 1);
+              for (; gone > 0 && !split.days[pos]; gone--) pos = (pos + 1) % n;
+              return pos;
             }
 
-            // The workout planned for today: null on a rest day. "Skip rest day" on a weekly
-            // plan pulls the next workout forward for today only.
+            // The workout planned for today: null on a rest day.
             function plannedToday(split) {
               if (!split?.days.length) return S.workouts[0]?.id ?? null;
-              if (weekly(split) && S.pull?.day === dayKey(Date.now())) return S.pull.id;
               return split.days[todayIndex(split)];
             }
 
-            // The next workout after today, for the "Next:" line.
-            function nextAfterToday(split) {
+            // The next workout, for the "Next:" line. Once today's is done, a plan that goes in order
+            // already points at it.
+            function nextWorkout(split, trained) {
               const n = split?.days.length;
               if (!n) return null;
-              const from = weekly(split) ? weekdayIndex() + 1 : S.pos + (plannedToday(split) ? 1 : 0);
+              const i = todayIndex(split);
+              const from = weekly(split) || (!trained && split.days[i]) ? i + 1 : i;
               for (let k = 0; k < n; k++) {
                 const d = split.days[(from + k) % n];
                 if (d) return d;
@@ -2365,24 +2490,16 @@
                   pre: S.cardio.pre.on ? { ...S.cardio.pre, done: false } : null,
                   post: S.cardio.post.on ? { ...S.cardio.post, done: false } : null,
                 },
-                ex: w.exercises.map((e) => {
-                  const last = lastSetsFor(e.name);
-                  return {
-                    name: e.name,
-                    ref: e.ref,
-                    rest: e.rest,
-                    repMin: e.repMin,
-                    repMax: e.repMax,
-                    warmup: e.warmup,
-                    last: last ? last.map((x) => ({ w: x.w, r: x.r })) : null,
-                    warm: WARMUP.map(() => false),
-                    sets: Array.from({ length: e.sets }, (_, i) => ({
-                      w: last ? (last[i] ?? last[last.length - 1]).w : null,
-                      r: null,
-                      done: false,
-                    })),
-                  };
-                }),
+                ex: w.exercises.map((e) => ({
+                  id: e.id,
+                  name: e.name,
+                  ref: e.ref,
+                  rest: e.rest,
+                  repMin: e.repMin,
+                  repMax: e.repMax,
+                  warmup: e.warmup,
+                  ...startSets(e.name, e.sets),
+                })),
                 finished: false,
               };
               S.sessions.push(session);
@@ -2394,26 +2511,18 @@
             }
 
             async function finishWorkout() {
-              const s = activeSession();
-              const loose = s.ex.reduce(
-                (n, e) =>
-                  n +
-                  e.sets.filter((x) => !x.done && x.w != null && x.r != null).length,
-                0,
-              );
-              const doneCount = s.ex.reduce(
-                (n, e) => n + e.sets.filter((x) => x.done).length,
-                0,
-              );
-              let msg = L(doneCount ? "finishQ" : "noTicks");
+              const open = activeSession().ex.flatMap((e) => e.sets);
+              const loose = open.filter((x) => !x.done && x.w != null && x.r).length;
+              let msg = L(open.some((x) => x.done) ? "finishQ" : "noTicks");
               if (loose) msg += "\n\n" + L("loose", loose);
               if (!(await ask(msg, L("finishBtn")))) return;
+              const s = activeSession();
+              if (!s) return;
               s.finished = true;
               s.end = new Date().toISOString();
               S.active = null;
               advanceAfter(s.workoutId);
               stopTimer();
-              save();
               releaseAwake();
               render();
               celebrate(s);
@@ -2422,7 +2531,6 @@
             // A moment to enjoy the finish: a ring and tick draw in, dots burst out,
             // then it fades by itself (or on a tap).
             function celebrate(s) {
-              const sets = s.ex.reduce((n, e) => n + e.sets.filter((x) => x.done).length, 0);
               const mins = s.end ? Math.round((Date.parse(s.end) - Date.parse(s.date)) / 60000) : 0;
               const dots = Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg"></i>`).join("");
               const el = document.createElement("div");
@@ -2430,7 +2538,7 @@
               el.innerHTML = `<div class="burst">${dots}<svg viewBox="0 0 120 120" aria-hidden="true">
             <circle cx="60" cy="60" r="52"/><path d="M38 62 l15 15 l30 -32"/></svg></div>
           <p class="big">${L("doneToday")}</p>
-          <p>${esc(s.name)} · ${setsWord(sets)}${mins > 0 && mins < 600 ? ` · ${mins} min` : ""}</p>`;
+          <p>${esc(s.name)} · ${setsWord(countSets([s]))}${mins > 0 && mins < 600 ? ` · ${mins} min` : ""}</p>`;
               const close = () => {
                 el.classList.add("out");
                 setTimeout(() => el.remove(), 300);
@@ -2451,25 +2559,20 @@
               render();
             }
 
-            function warmWeight(ex, k) {
-              const top = ex.sets[0]?.w;
-              const w = top ? floorW(top * WARMUP[k].pct) : 0;
-              return w > 0 ? w : null;
+            // "40 kg × 10", or "–" until the first set has a weight
+            function warmText(e, k) {
+              const { pct, reps } = WARMUP[k];
+              const w = floorW((e.sets[0]?.w ?? 0) * pct);
+              return `${w > 0 ? showW(w) : "–"} ${unit()} × ${reps}`;
             }
 
             // timer
             // S.timer = { label, sub, total, endAt (ms, when running), left (sec, when paused), rang }
 
             function setTimer(label, sub, seconds, run) {
-              S.timer = {
-                label,
-                sub,
-                total: seconds,
-                left: seconds,
-                endAt: null,
-                rang: false,
-                big: false,
-              };
+              // a rest of 0:00 means no timer
+              S.timer =
+                seconds > 0 ? { label, sub, total: seconds, left: seconds, endAt: null, rang: false, big: false } : null;
               if (run) startTimer();
               save();
               drawTimer();
@@ -2512,12 +2615,13 @@
             function nudgeTimer(delta) {
               const t = S.timer;
               if (t.rang) {
-                t.rang = false;
-                t.left = 0;
+                // time's up: there is nothing to take away, and +30 s means rest a little more
+                if (delta > 0) setTimer(t.label, t.sub, delta, true);
+                return;
               }
               if (t.endAt) t.endAt = Math.max(Date.now(), t.endAt + delta * 1000);
               else t.left = Math.max(0, t.left + delta);
-              t.total = Math.max(0, t.total + delta);
+              t.total = Math.max(TIME_STEP, t.total + delta);
               save();
               drawTimer();
             }
@@ -2560,6 +2664,7 @@
               <button class="go ${running ? "pause" : ""}" data-act="${playAct}">${playText}</button>
               <button data-act="timer-plus">+30 s</button>
             </div>`;
+                keepBack();
               } else {
                 timerEl.innerHTML = `
             <button class="open" data-act="timer-open"><span class="time-s">${clock(timeLeft())}</span><span class="cap">${esc(caption)}${t.sub ? `<small>${esc(t.sub)}</small>` : ""}</span></button>
@@ -2579,6 +2684,11 @@
               const small = timerEl.querySelector(".time-s");
               if (small) small.textContent = clock(left);
               if (left <= 0) {
+                // ran out long ago, while the app was closed: too late to ring
+                if (Date.now() - t.endAt > 5 * 60000) {
+                  stopTimer();
+                  return;
+                }
                 t.endAt = null;
                 t.left = 0;
                 t.rang = true;
@@ -2669,6 +2779,7 @@
               tabsEl.style.setProperty("--i", Math.max(0, Object.keys(ICONS).indexOf(nav.tab)));
               for (const b of tabsEl.querySelectorAll("button")) {
                 b.classList.toggle("on", b.dataset.tab === nav.tab);
+                b.setAttribute("aria-current", b.dataset.tab === nav.tab ? "page" : "false");
                 b.classList.toggle("due", b.dataset.tab === "settings" && backupDays() != null);
                 b.lastElementChild.textContent = label(b.dataset.tab);
               }
@@ -2742,7 +2853,14 @@
               document.addEventListener("scroll", up, true);
             }
 
+            const toggle = (on, label, attrs) =>
+              `<button class="toggle ${on ? "on" : ""}" role="switch" aria-checked="${!!on}" aria-label="${label}" ${attrs}></button>`;
+
+            // the day on screen, to notice when the app comes back on another one
+            let shownDay = 0;
+
             function render() {
+              shownDay = midnight(Date.now());
               document.documentElement.lang = lang;
               app.classList.remove("steps");
               document.body.classList.toggle("start", !S);
@@ -2773,6 +2891,7 @@
               else (views[nav.view || nav.tab] || renderToday)();
               app.querySelectorAll(".big-input").forEach(fitName);
               drawTimer();
+              keepBack();
             }
 
             // A field can't wrap, so a long name ("Uginanie ramion na modlitewniku") gets
@@ -2780,7 +2899,7 @@
             function fitName(el) {
               el.style.fontSize = "";
               let size = parseFloat(getComputedStyle(el).fontSize);
-              while (el.scrollWidth > el.clientWidth && size > 20) el.style.fontSize = --size + "px";
+              while (el.scrollWidth > el.clientWidth && size > 16) el.style.fontSize = --size + "px";
             }
 
             let enterTimer = 0;
@@ -2881,17 +3000,16 @@
               if (nav.pick) {
                 app.innerHTML = `<div class="topbar"><button class="pill" data-act="pick-cancel">${L("back")}</button></div>
             <h1>${L("pick")}</h1>
-            <div class="list">${S.workouts.map((w) => `<button class="chev" data-act="start" data-id="${w.id}"><span class="grow">${esc(w.name)}</span></button>`).join("")}</div>`;
+            <div class="list">${S.workouts.map((w) => `<button class="chev" data-act="start" data-id="${esc(w.id)}"><span class="grow">${esc(w.name)}</span></button>`).join("")}</div>`;
                 return;
               }
 
               // already trained today: say so instead of offering the same workout again
-              const doneToday = S.sessions.filter((x) => x.finished && dayKey(x.date) === dayKey(Date.now()));
+              const doneToday = S.sessions.filter((x) => x.finished && midnight(x.date) === midnight(Date.now()));
               if (doneToday.length) {
-                const sets = doneToday.reduce((n, x) => n + x.ex.reduce((m, e) => m + e.sets.filter((y) => y.done).length, 0), 0);
-                const after = split?.days.length ? (weekly(split) ? nextAfterToday(split) : split.days.slice(S.pos).concat(split.days).find((d) => d)) : null;
+                const after = nextWorkout(split, true);
                 app.innerHTML = `<div class="today">${weekCard()}${today}<h1>${L("doneToday")}</h1>
-            <p class="lines">${esc(doneToday.map((x) => x.name).join(", "))} · ${setsWord(sets)}${after ? `<br>${L("next", esc(dayName(after)))}` : ""}</p>
+            <p class="lines">${esc(doneToday.map((x) => x.name).join(", "))} · ${setsWord(countSets(doneToday))}${after ? `<br>${L("next", esc(dayName(after)))}` : ""}</p>
             <div class="actions"><p class="center"><button class="link quiet" data-act="pick">${L("trainAnyway")}</button></p></div></div>`;
                 return;
               }
@@ -2904,14 +3022,13 @@
                   ? `<div class="list">${named.map((e) => `<div><span class="grow">${esc(e.name)}<div class="sub">${L("exSub", setsWord(e.sets), e.repMin, e.repMax, clock(e.rest))}</div></span></div>`).join("")}</div>`
                   : `<p class="lines">${w.exercises.length ? exercisesWord(w.exercises.length) : L("noExercises")}</p>`;
                 app.innerHTML = `<div class="today">${weekCard()}${today}<h1>${esc(w.name)}</h1>${list}
-            <div class="actions"><button class="primary" data-act="start" data-id="${w.id}">${L("start")}</button>
+            <div class="actions"><button class="primary" data-act="start" data-id="${esc(w.id)}">${L("start")}</button>
             <p class="center"><button class="link quiet" data-act="pick">${L("different")}</button></p></div></div>`;
               } else {
-                const after = nextAfterToday(split);
+                const after = nextWorkout(split);
                 app.innerHTML = `<div class="today">${weekCard()}${today}<h1>${L("restDay")}</h1>
             <p class="lines">${after ? L("next", esc(dayName(after))) : ""}</p>
-            <div class="actions"><button class="primary" data-act="skip-rest">${L("skipRest")}</button>
-            <p class="center"><button class="link quiet" data-act="pick">${L("trainAnyway")}</button></p></div></div>`;
+            <div class="actions"><p class="center"><button class="link quiet" data-act="pick">${L("trainAnyway")}</button></p></div></div>`;
               }
             }
 
@@ -2922,7 +3039,6 @@
               const prev = weekStart(new Date(now - 3 * 864e5).toISOString());
               const done = S.sessions.filter((x) => x.finished && weekStart(x.date) === prev);
               if (!done.length) return "";
-              const sets = done.reduce((n, x) => n + x.ex.reduce((m, e) => m + e.sets.filter((y) => y.done).length, 0), 0);
               // the biggest gain in estimated max against every week before
               let top = null;
               for (const name of new Set(done.flatMap((x) => x.ex.map((e) => e.name.trim())).filter(Boolean))) {
@@ -2935,7 +3051,7 @@
               }
               return `<div class="week">
             <div class="week-top"><p class="label">${L("lastWeek")}</p><button class="x" data-act="week-close" aria-label="${L("close")}">×</button></div>
-            <p>${done.length} ${workoutsWord(done.length)} · ${setsWord(sets)}</p>
+            <p>${done.length} ${workoutsWord(done.length)} · ${setsWord(countSets(done))}</p>
             ${top ? `<p class="up">${L("improved", `${esc(top.name)} ${pct(top.gain)}`)}</p>` : ""}
           </div>`;
             }
@@ -2945,7 +3061,7 @@
               return `<div class="cardio">
           <div class="grow"><p>${L("walk", kg(c.min))}</p><p class="meta">${L("speedIncline", kg(c.speed), kg(c.incline))}</p></div>
           <button class="go" data-act="cardio-timer" data-k="${which}">${L("timer")}</button>
-          <button class="check ${c.done ? "on" : ""}" data-act="cardio-done" data-k="${which}" aria-label="${L("done")}"></button>
+          <button class="check ${c.done ? "on" : ""}" data-act="cardio-done" data-k="${which}" aria-pressed="${!!c.done}" aria-label="${L("done")}"></button>
         </div>`;
             }
 
@@ -2967,7 +3083,7 @@
                   e.last?.length && e.last.every((x) => x.r >= e.repMax && x.w > 0)
                     ? nextWeight(Math.max(...e.last.map((x) => x.w)))
                     : null;
-                const best = e.name ? bestBefore(e.name) : null;
+                const best = bestBefore(e.name);
                 const swappable = e.name && !e.sets.some((x) => x.done);
                 html += `<section class="ex">
             ${
@@ -2982,21 +3098,20 @@
             ${up ? `<p class="up">${L("tryMore", `${showW(up)} ${unit()}`)}</p>` : ""}
             <div class="sets">`;
                 if (e.warmup) {
-                  WARMUP.forEach((wu, k) => {
-                    const w = warmWeight(e, k);
+                  WARMUP.forEach((_, k) => {
                     html += `<div class="row warm ${e.warm[k] ? "done" : ""}">
                 <span class="n"></span>
-                <span class="val">${L("warmup")} <span data-wv="${i}-${k}">${w != null ? showW(w) : "–"} ${unit()} × ${wu.reps}</span></span>
-                <button class="check" data-act="warm" data-i="${i}" data-k="${k}" aria-label="${L("warmup")}"></button>
+                <span class="val">${L("warmup")} <span data-wv="${i}-${k}">${warmText(e, k)}</span></span>
+                <button class="check" data-act="warm" data-i="${i}" data-k="${k}" aria-pressed="${!!e.warm[k]}" aria-label="${L("warmup")}"></button>
               </div>`;
                   });
                 }
                 e.sets.forEach((x, k) => {
                   html += `<div class="row ${x.done ? "done" : ""}">
-              ${x.done && best && x.w && x.r && est(x) > best + 1e-9 ? `<span class="n pr" aria-label="${L("pr")}">PR</span>` : `<span class="n">${k + 1}</span>`}
+              ${setMark(x, k, best)}
               <div class="step"><button data-act="w-" data-i="${i}" data-k="${k}" aria-label="−${stepText}">−</button><label><input data-f="w" data-i="${i}" data-k="${k}" inputmode="decimal" value="${showW(x.w)}" placeholder="0"><span class="unit">${unit()}</span></label><button data-act="w+" data-i="${i}" data-k="${k}" aria-label="+${stepText}">+</button></div>
               <label class="box"><input data-f="r" data-i="${i}" data-k="${k}" inputmode="numeric" value="${x.r ?? ""}" placeholder="${e.last?.[k]?.r ?? ""}"><span class="unit">${L("reps")}</span></label>
-              <button class="check" data-act="set" data-i="${i}" data-k="${k}" aria-label="${L("done")}"></button>
+              <button class="check" data-act="set" data-i="${i}" data-k="${k}" aria-pressed="${!!x.done}" aria-label="${L("done")}"></button>
             </div>`;
                 });
                 html += `</div></section>`;
@@ -3022,7 +3137,7 @@
                 if (done.length)
                   html += `${e.name ? `<h2 class="hist">${esc(e.name)}</h2>` : ""}<div class="list sets-done">${done.map((x, k) => `<div><span class="n">${k + 1}</span><span class="grow">${liftText(x)}</span></div>`).join("")}</div>`;
               });
-              html += `<p class="center"><button class="link quiet" data-act="delete-history" data-id="${s.id}">${L("deleteSession")}</button></p>`;
+              html += `<p class="center"><button class="link quiet" data-act="delete-history" data-id="${esc(s.id)}">${L("deleteSession")}</button></p>`;
               app.innerHTML = html;
             }
 
@@ -3031,18 +3146,18 @@
               app.innerHTML = `<h1>${L("tabPlan")}</h1>
           <p class="label">${L("whichPlan")}</p>
           <div class="list">
-            ${S.splits.map((s) => `<button data-act="use-split" data-id="${s.id}"><span class="grow">${esc(s.name)}</span>${s.id === split?.id ? '<span class="tick"></span>' : ""}</button>`).join("")}
+            ${S.splits.map((s) => `<button data-act="use-split" data-id="${esc(s.id)}"><span class="grow">${esc(s.name)}</span>${s.id === split?.id ? '<span class="tick"></span>' : ""}</button>`).join("")}
             <button data-act="ready-start"><span class="link">${L("addPlan")}</span></button>
           </div>
           ${
             split
-              ? `<div class="label-row"><p class="label">${L("yourDays")}</p><button class="link" data-act="edit-split" data-id="${split.id}">${L("changeDays")}</button></div>
+              ? `<div class="label-row"><p class="label">${L("yourDays")}</p><button class="link" data-act="edit-split" data-id="${esc(split.id)}">${L("changeDays")}</button></div>
           <div class="list days${weekly(split) ? " week-days" : ""}">
             ${
               split.days
                 .map((d, i) =>
                   d && workoutById(d)
-                    ? `<button class="chev" data-act="edit-workout" data-id="${d}"><span class="n">${dayLabel(split, i)}</span><span class="grow">${esc(dayName(d))}</span></button>`
+                    ? `<button class="chev" data-act="edit-workout" data-id="${esc(d)}"><span class="n">${dayLabel(split, i)}</span><span class="grow">${esc(dayName(d))}</span></button>`
                     : `<div><span class="n">${dayLabel(split, i)}</span><span class="grow meta">${L("rest")}</span></div>`,
                 )
                 .join("") || `<div><span class="meta">${L("noDays")}</span></div>`
@@ -3061,7 +3176,7 @@
               app.innerHTML = `<div class="topbar"><button class="pill" data-act="back-plan">${L("back")}</button></div>
           <h1>${L("allWorkouts")}</h1>
           <div class="list">
-            ${S.workouts.map((w) => `<button class="chev" data-act="edit-workout" data-id="${w.id}"><span class="grow">${esc(w.name)}</span><span class="sub">${w.exercises.length}</span></button>`).join("")}
+            ${S.workouts.map((w) => `<button class="chev" data-act="edit-workout" data-id="${esc(w.id)}"><span class="grow">${esc(w.name)}</span><span class="sub">${w.exercises.length}</span></button>`).join("")}
             <button data-act="new-workout"><span class="link">${L("addWorkout")}</span></button>
           </div>`;
             }
@@ -3074,7 +3189,7 @@
               const c = S.cardio[k];
               const label = L(k === "pre" ? "before" : "after");
               return `<div class="list gap">
-              <div><span class="grow">${label}</span><button class="toggle ${c.on ? "on" : ""}" data-act="cardio-on" data-k="${k}" aria-label="${label}"></button></div>
+              <div><span class="grow">${label}</span>${toggle(c.on, label, `data-act="cardio-on" data-k="${k}"`)}</div>
               ${
                 c.on
                   ? ["min", "speed", "incline"]
@@ -3103,7 +3218,7 @@
                 S.workouts
                   .map(
                     (w) =>
-                      `<option value="${w.id}" ${w.id === sel ? "selected" : ""}>${esc(w.name)}</option>`,
+                      `<option value="${esc(w.id)}" ${w.id === sel ? "selected" : ""}>${esc(w.name)}</option>`,
                   )
                   .join("");
               app.innerHTML = `<div class="topbar"><button class="pill" data-act="back-plan">${L("back")}</button>
@@ -3162,7 +3277,7 @@
             <div><span class="grow">${L("rest")}</span>
               <div class="step"><button data-act="ex-rest-" data-i="${i}" aria-label="−30 s">−</button><input data-f="ex-rest" data-i="${i}" inputmode="decimal" value="${clock(e.rest)}"><button data-act="ex-rest+" data-i="${i}" aria-label="+30 s">+</button></div></div>
             <div><span class="grow">${L("warmFirst")}<div class="sub">${L("warmHint")}</div></span>
-              <button class="toggle ${e.warmup ? "on" : ""}" data-act="ex-warm" data-i="${i}" aria-label="${L("warmFirst")}"></button></div>
+              ${toggle(e.warmup, L("warmFirst"), `data-act="ex-warm" data-i="${i}"`)}</div>
           </div>
           <p class="center">
             ${i > 0 ? `<button class="link quiet" data-act="ex-up" data-i="${i}">${L("moveUp")}</button>` : ""}
@@ -3180,38 +3295,32 @@
             }
 
             function weeklySeries(name) {
-              const key = name.toLowerCase();
+              const log = setsOf(name);
+              const body = usesBody(log);
               const weeks = new Map();
-              for (const s of S.sessions) {
-                if (!s.finished) continue;
-                for (const e of s.ex) {
-                  if (e.name.trim().toLowerCase() !== key) continue;
-                  const done = e.sets.filter((x) => x.done && x.w != null && x.r);
-                  if (!done.length) continue;
-                  const wk = weekStart(s.date);
-                  const cur = weeks.get(wk) ?? { week: wk, top: null };
-                  for (const x of done) {
-                    if (
-                      !cur.top ||
-                      x.w > cur.top.w ||
-                      (x.w === cur.top.w && x.r > cur.top.r)
-                    )
-                      cur.top = { w: x.w, r: x.r };
-                  }
-                  weeks.set(wk, cur);
+              for (const { date, sets } of log) {
+                const week = weekStart(date);
+                for (const x of sets) {
+                  const top = weeks.get(week);
+                  if (!top || x.w > top.w || (x.w === top.w && x.r > top.r)) weeks.set(week, x);
                 }
               }
-              return [...weeks.values()]
-                .sort((a, b) => a.week - b.week)
-                .map((p) => {
-                  const bw = p.top.w === 0;
-                  return {
-                    ...p,
-                    bw,
-                    value: bw ? p.top.r : isLb() ? p.top.w * LB : p.top.w,
-                    max: bw ? p.top.r : est(p.top),
-                  };
-                });
+              // sometimes with added weight and sometimes without: reps and kilos don't share an axis, so
+              // the chart shows the change in % instead
+              const tops = [...weeks.values()];
+              const mixed = tops.some((x) => x.w === 0) && tops.some((x) => x.w > 0);
+              const series = [...weeks]
+                .sort((a, b) => a[0] - b[0])
+                .map(([week, x]) => ({
+                  week,
+                  top: { w: x.w, r: x.r },
+                  bw: x.w === 0,
+                  mixed,
+                  value: x.w === 0 ? x.r : isLb() ? x.w * LB : x.w,
+                  max: est(x, body),
+                }));
+              if (mixed) series.forEach((p) => (p.value = pctOf(series, p)));
+              return series;
             }
 
             // Strength change in % against each exercise's first week, from the estimated max
@@ -3238,31 +3347,28 @@
             };
 
             function pastList(finished) {
+              const shown = nav.all ? finished : finished.slice(-20);
               return `<p class="label">${L("past")}</p>
           <div class="list">
-            ${finished
-              .slice(-20)
+            ${[...shown]
               .reverse()
               .map(
                 (s) =>
-                  `<button class="chev" data-act="open-history" data-id="${s.id}"><span class="grow">${esc(s.name)}</span><span class="sub">${shortDate(s.date)}</span></button>`,
+                  `<button class="chev" data-act="open-history" data-id="${esc(s.id)}"><span class="grow">${esc(s.name)}</span><span class="sub">${shortDate(s.date)}</span></button>`,
               )
               .join("")}
+            ${shown.length < finished.length ? `<button data-act="all-history"><span class="link">${L("showAll")}</span></button>` : ""}
           </div>`;
             }
 
             function renderProgress() {
               const finished = S.sessions.filter((s) => s.finished);
-              const names = [
-                ...new Set(
-                  finished.flatMap((s) =>
-                    s.ex
-                      .filter((e) => e.sets.some((x) => x.done))
-                      .map((e) => e.name.trim())
-                      .filter(Boolean),
-                  ),
-                ),
-              ].sort((a, b) => a.localeCompare(b, locale()));
+              // "Row" and "row" are one exercise, under its latest spelling
+              const spelled = new Map();
+              for (const s of finished)
+                for (const e of s.ex)
+                  if (e.name.trim() && doneSets(e).length) spelled.set(nameKey(e.name), e.name.trim());
+              const names = [...spelled.values()].sort((a, b) => a.localeCompare(b, locale()));
               const now = new Date();
               const month = finished.filter((s) => {
                 const d = new Date(s.date);
@@ -3275,7 +3381,7 @@
           </div>`
                 : "";
               if (!names.length) {
-                app.innerHTML = `<h1>${L("progress")}</h1>${counts}${
+                app.innerHTML = `<h1>${L("tabProgress")}</h1>${counts}${
                   finished.length ? pastList(finished) : `<p class="lines">${L("progressEmpty")}</p>`
                 }`;
                 return;
@@ -3293,7 +3399,7 @@
                 const counted = each.filter((x) => x.v != null).map((x) => x.n);
                 const pts = totalSeries(counted.length ? counted : names);
                 const change = pts.at(-1).value;
-                app.innerHTML = `<h1>${L("progress")}</h1>${counts}
+                app.innerHTML = `<h1>${L("tabProgress")}</h1>${counts}
           <select class="picker" data-f="progress-ex" aria-label="${L("exercise")}"><option value="" selected>${L("total")}</option>${names.map((n) => `<option>${esc(n)}</option>`).join("")}</select>
           <p class="headline">${pct(change)}</p>
           <p class="meta">${!counted.length ? L("totalOne") : L(Math.round(change) > 0 ? "totalMeta" : "totalFlat", exercisesOf(counted.length))}</p>
@@ -3306,17 +3412,20 @@
               }
               const name = nav.exercise;
               const pts = weeklySeries(name);
-              const latest = pts[pts.length - 1];
+              const latest = pts.at(-1);
               const diff = latest.value - pts[0].value;
               const sign = diff > 0 ? "+" : diff < 0 ? "−" : "±";
+              const change = latest.mixed
+                ? pct(diff)
+                : `${sign}${kg(Math.round(Math.abs(diff) * 10) / 10)} ${latest.bw ? L("reps") : unit()}`;
 
-              app.innerHTML = `<h1>${L("progress")}</h1>${counts}
+              app.innerHTML = `<h1>${L("tabProgress")}</h1>${counts}
           <select class="picker" data-f="progress-ex" aria-label="${L("exercise")}"><option value="">${L("total")}</option>${names.map((n) => `<option ${n === name ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
           <p class="headline">${liftText(latest.top)}</p>
-          <p class="meta">${pts.length > 1 ? L("bestWeek", `${sign}${kg(Math.round(Math.abs(diff) * 10) / 10)} ${latest.bw ? L("reps") : unit()}`, shortDate(pts[0].week)) : L("bestOne")}</p>
+          <p class="meta">${pts.length > 1 ? L("bestWeek", change, shortDate(pts[0].week)) : L("bestOne")}</p>
           <div class="chart" id="chart"></div>
           ${pastList(finished)}`;
-              drawChart(document.getElementById("chart"), pts);
+              drawChart(document.getElementById("chart"), pts, latest.mixed);
             }
 
             const shortDate = (t) =>
@@ -3325,7 +3434,7 @@
                 month: "short",
               });
 
-            // percent: the Total chart, in % instead of weight
+            // percent: the Total chart and mixed exercises, in % instead of weight
             function drawChart(box, pts, percent) {
               const W = box.clientWidth - 16 || 340;
               const H = 180;
@@ -3359,7 +3468,7 @@
                     `${i ? "L" : "M"}${X(p.week).toFixed(1)},${Y(p.value).toFixed(1)}`,
                 )
                 .join("");
-              box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${L("progress")}">
+              box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${L("tabProgress")}">
             ${ticks.map((t) => `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${Y(t)}" y2="${Y(t)}"/><text class="axis" x="${pad.l - 8}" y="${Y(t) + 4}" text-anchor="end">${percent ? `${t < 0 ? `−${-t}` : t}%` : kg(t)}</text>`).join("")}
             <text class="axis" x="${X(pts[0].week)}" y="${H - 6}" text-anchor="start">${short(pts[0].week)}</text>
             ${pts.length > 1 ? `<text class="axis" x="${X(pts[pts.length - 1].week)}" y="${H - 6}" text-anchor="end">${short(pts[pts.length - 1].week)}</text>` : ""}
@@ -3385,7 +3494,7 @@
                 cross.setAttribute("x2", cx);
                 cross.setAttribute("visibility", "visible");
                 tip.hidden = false;
-                tip.innerHTML = `${L("weekOf", short(best.week))}<br><b>${percent ? pct(best.value) : liftText(best.top)}</b>`;
+                tip.innerHTML = `${L("weekOf", short(best.week))}<br><b>${best.top ? liftText(best.top) : pct(best.value)}</b>`;
                 const px = cx * (r.width / W);
                 tip.style.left = Math.min(Math.max(px, 60), r.width - 60) + "px";
                 tip.style.top = "-8px";
@@ -3402,13 +3511,13 @@
             // settings & data
 
             // Same number as CACHE in sw.js, so each release replaces the cached copy.
-            const VERSION = 42;
+            const VERSION = 44;
             // The name people see in Settings.
-            const RELEASE = "1.2";
+            const RELEASE = "1.25";
 
             function renderSettings() {
               const row = (k) =>
-                `<div><span class="grow">${L(k)}</span><button class="toggle ${S.settings[k] ? "on" : ""}" data-act="setting" data-k="${k}" aria-label="${L(k)}"></button></div>`;
+                `<div><span class="grow">${L(k)}</span>${toggle(S.settings[k], L(k), `data-act="setting" data-k="${k}"`)}</div>`;
               app.innerHTML = `<h1>${L("tabSettings")}</h1>
           <p class="label">Język / Language</p>
           <div class="list">
@@ -3444,47 +3553,40 @@
           <p class="center version" title="${VERSION}">Sets ${RELEASE}</p>`;
             }
 
-            function download(name, text, type) {
-              const file = new File([text], name, { type });
+            // false when the share sheet was closed without sending the file anywhere
+            async function download(name, data) {
+              const file = new File([JSON.stringify(data, null, 1)], name, { type: "application/json" });
               if (navigator.canShare?.({ files: [file] })) {
-                navigator.share({ files: [file] }).catch(() => {});
-                return;
+                try {
+                  await navigator.share({ files: [file] });
+                  return true;
+                } catch (err) {
+                  if (err.name !== "NotAllowedError") return false;
+                }
               }
               const a = document.createElement("a");
               a.href = URL.createObjectURL(file);
               a.download = name;
               a.click();
               setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+              return true;
             }
 
-            const stamp = () => new Date().toISOString().slice(0, 10);
+            // today as 2026-12-15 (the Swedish format), in local time
+            const stamp = () => new Date().toLocaleDateString("sv-SE");
 
-            function backup() {
-              S.lastBackup = Date.now();
+            async function backup() {
+              const now = Date.now();
+              const copy = { ...S, kind: "backup", timer: null, lastBackup: now };
+              if (!(await download(`sets-backup-${stamp()}.json`, copy)) || !S) return;
+              S.lastBackup = now;
               save();
-              renderTabs();
-              const copy = { ...S, kind: "backup", timer: null };
-              download(
-                `sets-backup-${stamp()}.json`,
-                JSON.stringify(copy, null, 1),
-                "application/json",
-              );
+              render();
             }
 
             function sharePlan() {
-              const plan = {
-                kind: "plan",
-                v: 1,
-                workouts: S.workouts,
-                splits: S.splits,
-                activeSplit: S.activeSplit,
-                cardio: S.cardio,
-              };
-              download(
-                `sets-plan-${stamp()}.json`,
-                JSON.stringify(plan, null, 1),
-                "application/json",
-              );
+              const { workouts, splits, activeSplit, cardio } = S;
+              download(`sets-plan-${stamp()}.json`, { kind: "plan", v: 1, workouts, splits, activeSplit, cardio });
             }
 
             function importFile() {
@@ -3499,42 +3601,25 @@
                 const file = input.files[0];
                 input.remove();
                 if (!file) return;
-                let data;
+                let data = null;
                 try {
-                  data = JSON.parse(await file.text());
-                } catch {
-                  tell(L("notSets"));
-                  return;
-                }
-                if (!Array.isArray(data.workouts) || !Array.isArray(data.splits)) {
+                  // a phone can't keep more than about 5 MB for Sets anyway
+                  if (file.size < 1e7) data = JSON.parse(await file.text());
+                } catch {}
+                if (!Array.isArray(data?.workouts) || !Array.isArray(data.splits)) {
                   tell(L("notSets"));
                   return;
                 }
                 if (data.kind === "plan") {
                   if (S && !(await ask(L("usePlanQ"), L("usePlan")))) return;
-                  S = S
-                    ? Object.assign(S, {
-                        workouts: data.workouts,
-                        splits: data.splits,
-                        activeSplit: data.activeSplit,
-                        cardio: data.cardio ?? S.cardio,
-                        pos: 0,
-                      })
-                    : fresh({
-                        workouts: data.workouts,
-                        splits: data.splits,
-                        activeSplit: data.activeSplit,
-                        cardio: data.cardio,
-                      });
+                  const { workouts, splits, activeSplit, cardio } = data;
+                  S = fresh({ ...S, workouts, splits, activeSplit, cardio: cardio ?? S?.cardio, pos: 0, fbAdded: true });
                 } else {
-                  if (S && !(await ask(L("openQ"), L("openBtn"), { danger: true })))
-                    return;
-                  const restored = fresh(data);
-                  delete restored.kind;
-                  restored.timer = null;
-                  S = restored;
+                  if (S && !(await ask(L("openQ"), L("openBtn"), { danger: true }))) return;
+                  S = fresh({ ...data, kind: undefined, timer: null });
                 }
-                save();
+                // the file may come from a phone in the other language
+                matchSampleNames();
                 go("today");
               };
               input.click();
@@ -3564,6 +3649,29 @@
               el.classList.remove("shake");
               void el.offsetWidth;
               el.classList.add("shake");
+            }
+
+            function stepWeight(el, way) {
+              const { e, x, k } = sessionSet(el);
+              x.w = Math.max(0, (x.w ?? 0) + way * weightStep());
+              if (k === 0) fillDown(e);
+              else x.auto = false;
+              save();
+              render();
+            }
+
+            function stepExercise(el, field, by) {
+              const e = workoutById(nav.id).exercises[+el.dataset.i];
+              e[field] = clamp(e[field] + by, ...LIMITS[field]);
+              save();
+              render();
+            }
+
+            // back to the same place in the list a past workout was opened from
+            function backToProgress() {
+              const from = nav.from ?? 0;
+              go("progress", null, null, { exercise: nav.exercise, all: nav.all });
+              app.scrollTop = from;
             }
 
             const actions = {
@@ -3623,16 +3731,7 @@
               },
               "sx-add"() {
                 const s = activeSession();
-                s.ex.push({
-                  name: "",
-                  rest: 120,
-                  repMin: 4,
-                  repMax: 8,
-                  warmup: false,
-                  last: null,
-                  warm: WARMUP.map(() => false),
-                  sets: [0, 1].map(() => ({ w: null, r: null, done: false })),
-                });
+                s.ex.push({ id: uid(), name: "", rest: 120, repMin: 4, repMax: 8, warmup: false, ...startSets("", 2) });
                 save();
                 render();
                 app.querySelector(`[data-f="sx-name"][data-i="${s.ex.length - 1}"]`)?.focus();
@@ -3658,13 +3757,6 @@
                 }
                 startWorkout(el.dataset.id);
               },
-              "skip-rest"() {
-                const s = currentSplit();
-                if (weekly(s)) S.pull = { day: dayKey(Date.now()), id: nextAfterToday(s) };
-                else S.pos = (S.pos + 1) % s.days.length;
-                save();
-                render();
-              },
               pick() {
                 nav.pick = true;
                 render();
@@ -3677,40 +3769,28 @@
                 go("progress", null, null, { exercise: el.dataset.name });
               },
               "open-history"(el) {
-                go("progress", "history", el.dataset.id, { exercise: nav.exercise });
+                go("progress", "history", el.dataset.id, { exercise: nav.exercise, all: nav.all, from: app.scrollTop });
               },
-              "back-progress"() {
-                go("progress", null, null, { exercise: nav.exercise });
+              "all-history"() {
+                nav.all = true;
+                render();
               },
+              "back-progress": backToProgress,
               async "delete-history"(el) {
                 if (!(await ask(L("deleteSessionQ"), L("delete"), { danger: true })))
                   return;
                 S.sessions = S.sessions.filter((s) => s.id !== el.dataset.id);
                 save();
-                go("progress", null, null, { exercise: nav.exercise });
+                backToProgress();
               },
               finish: finishWorkout,
               discard: discardWorkout,
 
-              "w-"(el) {
-                const { e, x, k } = sessionSet(el);
-                x.w = Math.max(0, (x.w ?? 0) - weightStep());
-                if (k === 0) fillDown(e);
-                else x.auto = false;
-                save();
-                render();
-              },
-              "w+"(el) {
-                const { e, x, k } = sessionSet(el);
-                x.w = (x.w ?? 0) + weightStep();
-                if (k === 0) fillDown(e);
-                else x.auto = false;
-                save();
-                render();
-              },
+              "w-": (el) => stepWeight(el, -1),
+              "w+": (el) => stepWeight(el, 1),
               set(el) {
                 const { e, x, k } = sessionSet(el);
-                if (!x.done && x.r == null) {
+                if (!x.done && !x.r) {
                   flag(el.closest(".row").querySelector(".box"));
                   return;
                 }
@@ -3729,7 +3809,7 @@
                         : s.ex[i + 1].name
                           ? L("nextEx", s.ex[i + 1].name)
                           : "";
-                    setTimer(L("restLabel"), nextUp, e.rest, S.settings.autoStart);
+                    setTimer(L("rest"), nextUp, e.rest, S.settings.autoStart);
                   }
                 }
                 save();
@@ -3743,7 +3823,7 @@
                 if (e.warm[k]) {
                   const nextUp =
                     k < WARMUP.length - 1 ? L("nextWarm") : L("nextSet", 1);
-                  setTimer(L("restLabel"), nextUp, WARMUP_REST, S.settings.autoStart);
+                  setTimer(L("rest"), nextUp, WARMUP_REST, S.settings.autoStart);
                 }
                 save();
                 render();
@@ -3835,7 +3915,10 @@
               "split-del-day"(el) {
                 const s = splitById(nav.id);
                 s.days.splice(+el.dataset.i, 1);
-                if (s === currentSplit() && S.pos >= s.days.length) S.pos = 0;
+                if (s === currentSplit()) {
+                  if (+el.dataset.i < S.pos) S.pos--;
+                  if (S.pos >= s.days.length) S.pos = 0;
+                }
                 save();
                 render();
               },
@@ -3881,8 +3964,11 @@
                 go("plan", "exercise", nav.id, { ex: list.length - 1 });
                 app.querySelector(".big-input")?.focus();
               },
-              "ex-del"(el) {
-                workoutById(nav.id).exercises.splice(+el.dataset.i, 1);
+              async "ex-del"(el) {
+                const list = workoutById(nav.id).exercises;
+                const e = list[+el.dataset.i];
+                if (e.name && !(await ask(L("deleteExQ"), L("delete"), { danger: true }))) return;
+                list.splice(list.indexOf(e), 1);
                 save();
                 go("plan", "workout", nav.id);
               },
@@ -3900,30 +3986,10 @@
                 save();
                 render();
               },
-              "ex-sets-"(el) {
-                const e = workoutById(nav.id).exercises[+el.dataset.i];
-                e.sets = Math.max(1, e.sets - 1);
-                save();
-                render();
-              },
-              "ex-sets+"(el) {
-                const e = workoutById(nav.id).exercises[+el.dataset.i];
-                e.sets = Math.min(10, e.sets + 1);
-                save();
-                render();
-              },
-              "ex-rest-"(el) {
-                const e = workoutById(nav.id).exercises[+el.dataset.i];
-                e.rest = Math.max(0, e.rest - TIME_STEP);
-                save();
-                render();
-              },
-              "ex-rest+"(el) {
-                const e = workoutById(nav.id).exercises[+el.dataset.i];
-                e.rest += TIME_STEP;
-                save();
-                render();
-              },
+              "ex-sets-": (el) => stepExercise(el, "sets", -1),
+              "ex-sets+": (el) => stepExercise(el, "sets", 1),
+              "ex-rest-": (el) => stepExercise(el, "rest", -TIME_STEP),
+              "ex-rest+": (el) => stepExercise(el, "rest", TIME_STEP),
               "cardio-on"(el) {
                 const c = S.cardio[el.dataset.k];
                 c.on = !c.on;
@@ -3945,7 +4011,9 @@
                 if (!(await ask(L("eraseQ2"), L("delete"), { danger: true }))) return;
                 try {
                   localStorage.removeItem(KEY);
+                  localStorage.removeItem(KEY + ".damaged");
                 } catch {}
+                saved = null;
                 S = null;
                 nav = { tab: "today" };
                 drawTimer();
@@ -3956,6 +4024,8 @@
             document.addEventListener("click", (ev) => {
               // iOS suspends sound when the app goes to the background; any tap wakes it again
               if (audio && audio.state !== "running") audio.resume().catch(() => {});
+              // and a timer that was running when the app was reopened needs a tap to get its sound back
+              if (!audio && S?.timer?.endAt) unlockAudio();
               const tab = ev.target.closest("[data-tab]");
               if (tab) {
                 go(tab.dataset.tab);
@@ -3984,28 +4054,34 @@
               if (!f) return;
               const i = +el.dataset.i;
 
+              // re-rendering here would steal focus from the field the user tapped next
               if (f === "w" || f === "r") {
-                const { x, k } = sessionSet(el);
+                const { e, x, k } = sessionSet(el);
                 const v = num(el.value);
-                x[f] = v == null ? null : f === "r" ? Math.round(v) : isLb() ? v / LB : v;
-                if (f === "w" && k) x.auto = false;
-                el.value = f === "w" ? showW(x[f]) : (x[f] ?? "");
-                save();
-                // re-rendering here would steal focus from the field the user tapped next
-                if (f === "w" && +el.dataset.k === 0) {
-                  const e = activeSession().ex[i];
-                  fillDown(e).forEach((k) => {
-                    const input = app.querySelector(`[data-f="w"][data-i="${i}"][data-k="${k}"]`);
-                    if (input) input.value = showW(e.sets[k].w);
+                if (f === "r") x.r = v == null ? null : clamp(Math.round(v), 0, 999);
+                else {
+                  x.w = v == null ? null : clamp(isLb() ? v / LB : v, 0, 9999);
+                  if (k) x.auto = false;
+                }
+                // a ticked set needs its reps, and without a weight it's a bodyweight set
+                if (!x.r) x.done = false;
+                if (x.done) x.w ??= 0;
+                el.value = f === "w" ? showW(x.w) : (x.r ?? "");
+                const row = el.closest(".row");
+                row.classList.toggle("done", x.done);
+                row.querySelector(".check").setAttribute("aria-pressed", x.done);
+                row.firstElementChild.outerHTML = setMark(x, k, bestBefore(e.name));
+                if (f === "w" && k === 0) {
+                  fillDown(e).forEach((j) => {
+                    const input = app.querySelector(`[data-f="w"][data-i="${i}"][data-k="${j}"]`);
+                    if (input) input.value = showW(e.sets[j].w);
                   });
-                  save();
-                  WARMUP.forEach((wu, k) => {
-                    const span = app.querySelector(`[data-wv="${i}-${k}"]`);
-                    const w = warmWeight(e, k);
-                    if (span)
-                      span.textContent = `${w != null ? showW(w) : "–"} ${unit()} × ${wu.reps}`;
+                  WARMUP.forEach((_, j) => {
+                    const span = app.querySelector(`[data-wv="${i}-${j}"]`);
+                    if (span) span.textContent = warmText(e, j);
                   });
                 }
+                save();
                 return;
               }
               // a different exercise for today only: the plan keeps the old one
@@ -4013,42 +4089,38 @@
                 const e = activeSession().ex[i];
                 const name = el.value.trim();
                 delete nav.swap;
-                if (name && name.toLowerCase() !== e.name.trim().toLowerCase()) {
-                  e.was = e.was ?? e.name;
-                  e.name = name;
-                  delete e.ref;
-                  const last = lastSetsFor(name);
-                  e.last = last ? last.map((x) => ({ w: x.w, r: x.r })) : null;
-                  e.warm = WARMUP.map(() => false);
-                  e.sets = e.sets.map((_, k) => ({
-                    w: last ? (last[k] ?? last[last.length - 1]).w : null,
-                    r: null,
-                    done: false,
-                  }));
+                if (name && nameKey(name) !== nameKey(e.name)) {
+                  if (e.was && nameKey(name) === nameKey(e.was)) {
+                    // changed their mind: it's the planned exercise again
+                    Object.assign(e, e.planned, { name: e.was });
+                    delete e.was;
+                    delete e.planned;
+                  } else {
+                    if (!e.was) Object.assign(e, { was: e.name, planned: { id: e.id, ref: e.ref } });
+                    Object.assign(e, { id: uid(), ref: undefined, name });
+                  }
+                  Object.assign(e, startSets(e.name, e.sets.length));
                   save();
-                  refreshNameList();
                 }
                 render();
                 return;
               }
               if (f === "sx-name") {
                 const s = activeSession();
-                const name = el.value.trim();
-                s.ex[i].name = name;
-                // also name it in the plan, so next time it is already there
-                const pe = workoutById(s.workoutId)?.exercises[i];
-                if (pe && !pe.name) pe.name = name;
                 const e = s.ex[i];
-                const last = !e.last && lastSetsFor(name);
-                if (last) {
-                  e.last = last.map((x) => ({ w: x.w, r: x.r }));
-                  e.sets.forEach((x, k) => {
-                    if (x.w == null) x.w = (last[k] ?? last[last.length - 1]).w;
-                  });
+                e.name = el.value.trim();
+                // also name it in the plan, so next time it is already there
+                const planned = workoutById(s.workoutId)?.exercises.find((p) => p.id === e.id);
+                if (planned && !planned.name) planned.name = e.name;
+                const start = startSets(e.name, e.sets.length);
+                const found = !e.last && start.last;
+                if (found) {
+                  e.last = start.last;
+                  e.sets.forEach((x, k) => (x.w ??= start.sets[k].w));
                 }
                 save();
                 refreshNameList();
-                if (last) render();
+                if (found) render();
                 return;
               }
               if (f === "progress-ex") {
@@ -4058,7 +4130,7 @@
               }
               if (f === "cardio") {
                 const v = num(el.value);
-                if (v != null) S.cardio[el.dataset.k][el.dataset.p] = v;
+                if (v != null) S.cardio[el.dataset.k][el.dataset.p] = clamp(v, ...LIMITS[el.dataset.p]);
                 el.value = kg(S.cardio[el.dataset.k][el.dataset.p]);
                 save();
                 return;
@@ -4073,20 +4145,19 @@
                 const e = workoutById(nav.id).exercises[i];
                 const v = num(el.value);
                 if (f === "ex-name") e.name = el.value.trim();
-                if (f === "ex-sets" && v)
-                  e.sets = Math.min(10, Math.max(1, Math.round(v)));
-                if (f === "ex-repMin" && v != null) {
-                  e.repMin = Math.max(1, Math.round(v));
-                  e.repMax = Math.max(e.repMax, e.repMin);
+                if (f === "ex-sets") {
+                  if (v != null) e.sets = clamp(Math.round(v), ...LIMITS.sets);
+                  el.value = e.sets;
                 }
-                if (f === "ex-repMax" && v != null) {
-                  e.repMax = Math.max(1, Math.round(v));
-                  e.repMin = Math.min(e.repMin, e.repMax);
+                if (f === "ex-repMin" || f === "ex-repMax") {
+                  const reps = v == null ? null : clamp(Math.round(v), 1, 999);
+                  if (reps && f === "ex-repMin") Object.assign(e, { repMin: reps, repMax: Math.max(e.repMax, reps) });
+                  if (reps && f === "ex-repMax") Object.assign(e, { repMax: reps, repMin: Math.min(e.repMin, reps) });
+                  for (const k of ["repMin", "repMax"]) app.querySelector(`[data-f="ex-${k}"]`).value = e[k];
                 }
-                if (f === "ex-repMin" || f === "ex-repMax") render();
                 if (f === "ex-rest") {
                   const sec = parseDuration(el.value);
-                  if (sec != null) e.rest = sec;
+                  if (sec != null) e.rest = clamp(sec, ...LIMITS.rest);
                   el.value = clock(e.rest);
                 }
               }
@@ -4102,8 +4173,32 @@
 
             document.addEventListener("visibilitychange", () => {
               if (document.hidden) return;
+              sync();
               tick();
               keepAwake();
+              // left open overnight: Today is another day now
+              if (shownDay !== midnight(Date.now()) && !typing()) render();
+            });
+            window.addEventListener("storage", sync);
+
+            const typing = () => document.activeElement?.tagName === "INPUT";
+
+            // Android's back button closes the app unless there is a history entry to use up. So while
+            // something with its own way back is open, keep one spare and press that button instead.
+            const android = /android/i.test(navigator.userAgent);
+            let spare = false;
+            const backButton = () =>
+              document.querySelector(".sheet button") ??
+              (S?.timer?.big ? timerEl.querySelector(".pill") : app.querySelector('.topbar .pill:not([data-act="lang"])'));
+            function keepBack() {
+              if (!android || spare || !backButton()) return;
+              history.pushState(null, "");
+              spare = true;
+            }
+            window.addEventListener("popstate", () => {
+              spare = false;
+              backButton()?.click();
+              keepBack();
             });
 
             // boot
@@ -4113,13 +4208,9 @@
 
             S = load();
             if (S) {
-              S = fresh(S);
-              if (S.active && !activeSession()) S.active = null;
-              // FB came later: add it once to phones set up before, and never again if deleted
-              if (!S.fbAdded) {
-                if (!S.workouts.some((w) => w.id === "fb")) S.workouts.push(sampleWorkout("fb", "FB"));
-                S.fbAdded = true;
-              }
+              // FB came later: add it once to phones that had the example plan before
+              if (!S.fbAdded && workoutById("upper") && !workoutById("fb")) S.workouts.push(sampleWorkout("fb", "FB"));
+              S.fbAdded = true;
               matchSampleNames();
             }
             render();
@@ -4128,28 +4219,28 @@
             setInterval(tick, 250);
             navigator.storage?.persist?.().catch(() => {});
             if ("serviceWorker" in navigator && location.protocol === "https:") {
-              // A new version takes over as soon as it is found; reload into it. Everything is
-              // saved in localStorage, so a reload loses nothing, even mid-workout.
+              // A new version takes over by itself. Reloading into it loses nothing that was logged,
+              // but it does lose the screen you were on and the timer's sound, so once the app is in
+              // use it waits for the next time it's opened with no workout going.
               const hadController = !!navigator.serviceWorker.controller;
-              const reloadSoon = () => {
-                // not while someone is typing a weight
-                if (document.activeElement?.tagName === "INPUT") {
-                  document.addEventListener("focusout", () => setTimeout(reloadSoon, 300), { once: true });
-                  return;
-                }
-                location.reload();
+              let touched = false;
+              document.addEventListener("pointerdown", () => (touched = true), { once: true });
+              let updated = false;
+              const update = () => {
+                if (updated && !(touched && (S?.active || typing()))) location.reload();
               };
               navigator.serviceWorker.addEventListener("controllerchange", () => {
-                if (hadController) reloadSoon();
+                updated = hadController;
+                if (!touched) update();
               });
               navigator.serviceWorker
                 .register("sw.js")
                 .then((reg) => {
-                  const check = () => reg.update().catch(() => {});
                   document.addEventListener("visibilitychange", () => {
-                    if (document.visibilityState === "visible") check();
+                    if (document.hidden) return;
+                    update();
+                    reg.update().catch(() => {});
                   });
-                  setInterval(check, 60000);
                 })
                 .catch(() => {});
             }
